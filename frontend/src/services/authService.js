@@ -1,5 +1,5 @@
 
-const AUTH_API_URL = import.meta.env.VITE_AUTH_API_URL || 'https://gph6pj52-3003.use2.devtunnels.ms'
+const AUTH_API_URL = import.meta.env.VITE_AUTH_API_URL || 'http://localhost:3003'
 
 async function solicitarAuth(ruta, opciones) {
   try {
@@ -54,8 +54,16 @@ export async function registrarUsuario({ usuario, correo, contrasena, rol }) {
     throw new Error('Completa todos los campos.')
   }
 
-  if (contrasena.length < 6) {
-    throw new Error('La contraseña debe tener al menos 6 caracteres.')
+  if (contrasena.length < 8) {
+    throw new Error('La contraseña debe tener al menos 8 caracteres.')
+  }
+
+  if (new TextEncoder().encode(contrasena).length > 72) {
+    throw new Error('La contraseña no puede superar 72 bytes.')
+  }
+
+  if (usuario.trim().length < 3 || usuario.trim().length > 50) {
+    throw new Error('El nombre debe tener entre 3 y 50 caracteres.')
   }
 
   if (!['CLIENTE', 'REPARTIDOR'].includes(rol)) {
@@ -81,9 +89,9 @@ export async function registrarUsuario({ usuario, correo, contrasena, rol }) {
   )
 }
 
-export async function iniciarSesion(correo, contrasena) {
-  if (!correo || !contrasena) {
-    throw new Error('Ingresa tu correo y contraseña.')
+export async function iniciarSesion(nombreUsuario, contrasena) {
+  if (!nombreUsuario || !contrasena) {
+    throw new Error('Ingresa tu usuario y contraseña.')
   }
 
   const respuesta = await solicitarAuth('login', {
@@ -92,7 +100,7 @@ export async function iniciarSesion(correo, contrasena) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      email: correo,
+      username: nombreUsuario,
       password: contrasena,
     }),
   })
@@ -102,8 +110,7 @@ export async function iniciarSesion(correo, contrasena) {
     'No se pudo iniciar sesión. Verifica tus datos.'
   )
 
-  const usuario =
-    datos.user || datos.usuario || datos.data?.user || datos.data?.usuario || datos.data
+  const usuario = datos.data?.user || datos.data?.usuario || datos.data
   const rolRecibido = usuario?.rol || usuario?.role
   const rolNormalizado = String(rolRecibido || '').trim().toUpperCase()
 
@@ -113,7 +120,7 @@ export async function iniciarSesion(correo, contrasena) {
     )
   }
 
-  if (typeof datos.token !== 'string' || !datos.token) {
+  if (typeof datos.data.token !== 'string' || !datos.data.token) {
     throw new Error(
       'El servidor respondió, pero no se encontró el token de autenticación.'
     )
@@ -129,6 +136,6 @@ export async function iniciarSesion(correo, contrasena) {
         : rolNormalizado === 'DELIVERY_PERSON'
           ? 'REPARTIDOR'
           : rolNormalizado,
-    token: datos.token,
+    token: datos.data.token,
   }
 }

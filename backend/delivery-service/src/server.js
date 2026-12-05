@@ -1,62 +1,50 @@
+import { httpLogger } from "./utils/http-logger.js";
+import { logger, getLogSummary } from "./utils/logger.js";
 import express from "express";
-import dotenv from "dotenv";
 import cors from "cors";
+import { env } from "./config/env.js";
+import { prisma } from "./config/database.js";
 
-dotenv.config();
+import deliveryRoutes from "./routes/delivery.routes.js";
+import defaultRoutes, { notFoundHandler } from "./routes/default.routes.js";
 
 const app = express();
 
-const PORT = Number(process.env.PORT) || 3002;
-const SERVICE_NAME = process.env.SERVICE_NAME || "delivery-service";
-
 // Middlewares globales
 app.use(express.json());
+app.use(httpLogger);
+// Resumen de logs por nivel (Lab 4)
+app.get('/logs/resumen', (req, res) => res.json(getLogSummary()));
 app.use(cors({ origin: true, credentials: true }));
+app.use(defaultRoutes);
 
 // Ruta principal
 app.get("/", (req, res) => {
   res.status(200).json({
     success: true,
-    service: SERVICE_NAME,
+    service: env.serviceName,
     message: "Microservicio de delivery funcionando",
   });
 });
 
-// Endpoint de salud
-app.get("/health", (req, res) => {
-  res.status(200).json({
-    success: true,
-    service: SERVICE_NAME,
-    status: "UP",
-    timestamp: new Date().toISOString(),
-  });
-});
+// Ruta entregas
+app.use("/api/deliveries", deliveryRoutes);
 
-// Ruta no encontrada
-app.use((req, res) => {
-  res.status(404).json({
-    success: false,
-    message: "Ruta no encontrada",
-    path: req.originalUrl,
-  });
-});
+app.use(notFoundHandler);
 
-// Manejo básico de errores
-app.use((err, req, res, next) => {
-  console.error("Error en el servidor:", err);
+// Conexion con la base de datos
+prisma.$connect()
+  .then(() => logger.info("Conexión con PostgreSQL exitosa"))
+  .catch((error) => logger.error("Error de conexión:", error.message));
 
-  res.status(500).json({
-    success: false,
-    message: "Error interno del servidor",
-  });
-});
 
-// Escuchar en todas las interfaces de red
-app.listen(PORT, "0.0.0.0", () => {
+// Iniciar el servidor en el puerto configurado.
+app.listen(env.port, () => {
   console.log("-----------------------------------");
-  console.log(`Servicio: ${SERVICE_NAME}`);
-  console.log(`Puerto: ${PORT}`);
-  console.log(`URL: http://localhost:${PORT}`);
-  console.log(`Health: http://localhost:${PORT}/health`);
+  console.log(`Servicio: ${env.serviceName}`);
+  console.log(`Puerto: ${env.port}`);
+  console.log(`URL: http://localhost:${env.port}`);
+  console.log(`Health: http://localhost:${env.port}/api/deliveries/health`);
+  logger.info(`Servicio ${env.serviceName} escuchando en el puerto ${env.port}`);
   console.log("-----------------------------------");
 });

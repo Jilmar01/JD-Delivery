@@ -22,3 +22,5 @@ npm-debug.log*
 Thumbs.db
 
 /src/generated/prisma
+# Logs de los microservicios (Lab 4)
+logs/
