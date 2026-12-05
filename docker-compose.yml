@@ -1,0 +1,137 @@
+# J&D Delivery: todo el sistema con un solo comando:  docker compose up --build
+#
+#   Frontend      http://localhost:5173
+#   Grafana       http://localhost:3030  (admin / admin)
+#
+# Variables opcionales (archivo .env junto a este): POSTGRES_PASSWORD, JWT_SECRET
+
+include:
+  - monitoring/docker-compose.yml   # Loki + Promtail + Grafana (lee ./logs)
+
+x-backend: &backend
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5434:5432"   # solo para inspeccionar (5432/5433 suelen estar en uso por un Postgres local)
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Crea las 4 bases la primera vez; las tablas las crea cada servicio al arrancar.
+      - ./backend/database/00_crear_bases.sql:/docker-entrypoint-initdb.d/00_crear_bases.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  socket-service:
+    build: { context: ./backend, dockerfile: Dockerfile, args: { SERVICE: socket-service } }
+    restart: unless-stopped
+    environment:
+      PORT: 1234
+      LOG_DIR: /logs
+    volumes:
+      - ./logs/socket-service:/logs
+    ports:
+      - "1234:1234"
+
+  auth-service:
+    <<: *backend
+    build: { context: ./backend, dockerfile: Dockerfile, args: { SERVICE: auth-service } }
+    environment:
+      PORT: 3003
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/delivery_auth_db?schema=public
+      JWT_SECRET: ${JWT_SECRET:-cambia-este-secreto-en-produccion}
+      LOG_DIR: /logs
+    volumes:
+      - ./logs/auth-service:/logs
+    ports:
+      - "3003:3003"
+
+  order-service:
+    <<: *backend
+    build: { context: ./backend, dockerfile: Dockerfile, args: { SERVICE: order-service } }
+    environment:
+      PORT: 3001
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/delivery_order_db?schema=public
+      JWT_SECRET: ${JWT_SECRET:-cambia-este-secreto-en-produccion}
+      SOCKET_SERVICE_URL: tcp://socket-service:1234
+      LOG_DIR: /logs
+    volumes:
+      - ./logs/order-service:/logs
+    ports:
+      - "3001:3001"
+
+  delivery-service:
+    <<: *backend
+    build: { context: ./backend, dockerfile: Dockerfile, args: { SERVICE: delivery-service } }
+    environment:
+      PORT: 3002
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/delivery_delivery_db?schema=public
+      JWT_SECRET: ${JWT_SECRET:-cambia-este-secreto-en-produccion}
+      LOG_DIR: /logs
+    volumes:
+      - ./logs/delivery-service:/logs
+    ports:
+      - "3002:3002"
+
+  notification-service:
+    <<: *backend
+    build: { context: ./backend, dockerfile: Dockerfile, args: { SERVICE: notification-service } }
+    environment:
+      PORT: 3004
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/delivery_notification_db?schema=public
+      LOG_DIR: /logs
+    volumes:
+      - ./logs/notification-service:/logs
+    ports:
+      - "3004:3004"
+
+  websocket-service:
+    build: { context: ./backend, dockerfile: Dockerfile, args: { SERVICE: websocket-service } }
+    restart: unless-stopped
+    depends_on:
+      - socket-service
+      - order-service
+      - delivery-service
+    environment:
+      PORT: 4321
+      FRONTEND_URL: http://localhost:5173
+      JWT_SECRET: ${JWT_SECRET:-cambia-este-secreto-en-produccion}
+      ORDER_SERVICE_URL: http://order-service:3001
+      DELIVERY_SERVICE_URL: http://delivery-service:3002
+      SOCKET_SERVICE_URL: tcp://socket-service:1234
+      LOG_DIR: /logs
+    volumes:
+      - ./logs/websocket-service:/logs
+    ports:
+      - "4321:4321"
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - auth-service
+      - order-service
+      - delivery-service
+      - websocket-service
+    environment:
+      # El proxy de Vite (dentro de Docker) usa los nombres de servicio; el navegador usa localhost.
+      VITE_ORDER_API_URL: http://order-service:3001
+      VITE_DELIVERY_API_URL: http://delivery-service:3002
+      VITE_AUTH_API_URL: http://localhost:3003
+      VITE_WEBSOCKET_URL: http://localhost:4321
+    ports:
+      - "5173:5173"
+
+volumes:
+  pgdata:

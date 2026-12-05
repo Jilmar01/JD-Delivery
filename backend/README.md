@@ -63,4 +63,4 @@ Cada microservicio dispone de su propio servidor Express, configuración de ento
 
 ## Docker
 
-La configuración de Docker Compose se incorporará posteriormente para ejecutar los microservicios y sus bases de datos de forma coordinada.
+Desde la raíz del proyecto, `docker compose up --build` levanta PostgreSQL, los 6 microservicios, el frontend y el stack de logs. Ver el README principal.

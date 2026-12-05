@@ -5,12 +5,14 @@
     .\run.ps1              # instala lo que falte y levanta backend + frontend (NO toca la DB)
     .\run.ps1 -Setup       # fuerza npm install + prisma generate
     .\run.ps1 -Migrate     # ademas corre prisma migrate deploy (solo si lo necesitas)
+    .\run.ps1 -InitDb      # BD nuevas/vacias: crea las tablas con prisma db push (no borra datos)
     .\run.ps1 -Reconfigure # vuelve a pedir credenciales de PostgreSQL y regenera los .env
 
   Requisitos: Node.js, npm y PostgreSQL en ejecucion con las bases ya creadas.
 #>
 param(
   [switch]$Migrate,
+  [switch]$InitDb,
   [switch]$Setup,
   [switch]$Reconfigure
 )
@@ -96,13 +98,14 @@ foreach ($s in $Services) {
   Install-If-Needed $dir $s.Name
   if ($s.Db) {
     $needGen = $Setup -or $Migrate -or -not (Test-Path (Join-Path $dir 'node_modules\.prisma\client\schema.prisma'))
-    if ($needGen -or $Migrate) {
+    if ($needGen -or $Migrate -or $InitDb) {
       Step "Prisma: $($s.Name)"
       Push-Location $dir
       try {
         # generate solo crea el cliente local; NO toca la base de datos.
         if ($needGen) { npx --no-install prisma generate; if ($LASTEXITCODE) { throw "prisma generate fallo en $($s.Name)" } }
         # Las migraciones SOLO corren si lo pides con -Migrate (pueden alterar tus datos).
+        if ($InitDb) { npx --no-install prisma db push --skip-generate; if ($LASTEXITCODE) { throw "prisma db push fallo en $($s.Name)" } }
         if ($Migrate) { npx --no-install prisma migrate deploy; if ($LASTEXITCODE) { Warn "migrate fallo en $($s.Name) (se continua)" } }
       } finally { Pop-Location }
     }
