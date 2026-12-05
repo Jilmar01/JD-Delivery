@@ -1,3 +1,5 @@
+import { mensajePorEstado } from '../utils/errores'
+
 const API_URL = import.meta.env.DEV
   ? '/deliveries-api'
   : (import.meta.env.VITE_DELIVERY_API_URL || 'http://localhost:3002').replace(/\/$/, '')
@@ -86,4 +88,29 @@ export async function agregarTiemposDeEntrega(pedidos, token) {
         }
       : pedido
   })
+}
+
+/**
+ * Entregas del repartidor autenticado (en curso y entregadas hoy). Sirve para recuperar el
+ * panel tras recargar la página o perder la conexión.
+ */
+export async function obtenerMisEntregas(token) {
+  let respuesta
+  try {
+    respuesta = await fetch(`${API_URL}/api/deliveries/mine`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  } catch {
+    throw new Error('No pudimos recuperar tus entregas. Revisa tu conexión.')
+  }
+
+  const resultado = await respuesta.json().catch(() => null)
+
+  if (!respuesta.ok || !resultado?.success || !Array.isArray(resultado.data)) {
+    const error = new Error(mensajePorEstado(respuesta.status, 'El servicio de entregas'))
+    error.status = respuesta.status
+    throw error
+  }
+
+  return resultado.data
 }

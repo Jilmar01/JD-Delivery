@@ -48,6 +48,23 @@ export async function getAllDeliveries(req, res) {
   }
 }
 
+// GET /api/deliveries/mine
+export async function getMyDeliveries(req, res) {
+  try {
+    const deliveries = await deliveryService.getMyDeliveries(req.user);
+
+    return successResponse(
+      res,
+      "Entregas del repartidor consultadas correctamente",
+      deliveries,
+      200,
+      { total: deliveries.length }
+    );
+  } catch (error) {
+    return handleError(res, error, "Error al consultar las entregas del repartidor");
+  }
+}
+
 // GET /api/deliveries/:id
 export async function getDeliveryById(req, res) {
   try {

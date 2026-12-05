@@ -120,6 +120,31 @@ export async function getAllDeliveries(user) {
   });
 }
 
+// Entregas del repartidor autenticado: las que tiene en curso y las que entregó hoy.
+// Permite recuperar el panel tras recargar la página o perder la conexión.
+export async function getMyDeliveries(user) {
+  requireRole(user, ROLES.DELIVERY_PERSON);
+
+  const courierId = Number(user.id);
+  if (!Number.isSafeInteger(courierId) || courierId <= 0) {
+    throw new HttpError("El identificador del repartidor no es válido", 400);
+  }
+
+  const startOfDay = new Date();
+  startOfDay.setHours(0, 0, 0, 0);
+
+  return prisma.delivery.findMany({
+    where: {
+      courierId,
+      OR: [
+        { status: { in: ["ASSIGNED", "IN_TRANSIT"] } },
+        { status: "DELIVERED", deliveredAt: { gte: startOfDay } },
+      ],
+    },
+    orderBy: { assignedAt: "desc" },
+  });
+}
+
 // Consultar una entrega por ID
 export async function getDeliveryById(id, user) {
   requireRole(user, ROLES.ADMIN, ROLES.DELIVERY_PERSON);

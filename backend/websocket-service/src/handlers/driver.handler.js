@@ -8,7 +8,11 @@ import {
 import { env } from '../config/env.js';
 import { createOrderStatusService } from '../services/order-status.service.js';
 import { createInternalHeaders } from '../services/jwt.service.js';
-import { getActiveDelivery, clearActiveDeliveryByDriver } from '../stores/active-delivery.store.js';
+import {
+  getActiveDelivery,
+  setActiveDelivery,
+  clearActiveDeliveryByDriver
+} from '../stores/active-delivery.store.js';
 
 export const createDriverHandler = ({
   tcpClient,
@@ -168,6 +172,39 @@ export const createDriverHandler = ({
     }
   };
 
+  // Si el servidor se reinició la memoria se pierde: se reconstruye la entrega en curso
+  // desde Delivery Service para que el cliente siga viendo al repartidor en el mapa.
+  const restoreActiveDelivery = async (driverId) => {
+    if (getActiveDelivery(driverId)) return;
+
+    try {
+      const response = await fetch(`${env.deliveryServiceUrl}/api/deliveries/mine`, {
+        headers: createInternalHeaders({ id: driverId, role: 'DELIVERY_PERSON' })
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.success) return;
+
+      const current = result.data.find((d) => ['ASSIGNED', 'IN_TRANSIT'].includes(d.status));
+      if (!current) return;
+
+      const orderResponse = await fetch(`${env.orderServiceUrl}/api/orders/${current.orderId}`, {
+        headers: createInternalHeaders()
+      });
+      const orderResult = await orderResponse.json().catch(() => null);
+      const customerId = orderResult?.data?.customerId;
+      if (!orderResponse.ok || customerId == null) return;
+
+      setActiveDelivery(driverId, {
+        customerId,
+        orderId: current.orderId,
+        deliveryId: current.id
+      });
+      logger.info(`Entrega ${current.id} restaurada para el repartidor ${driverId}`);
+    } catch (error) {
+      logger.warn(`No se pudo restaurar la entrega en curso del repartidor ${driverId}:`, error.message);
+    }
+  };
+
   const handleConnection = (socket) => {
     const { userId } = socket.user;
 
@@ -184,6 +221,8 @@ export const createDriverHandler = ({
         logger.error('Error al registrar repartidor:', error.message);
       }
     }
+
+    restoreActiveDelivery(userId);
 
     socket.on(DRIVER_EVENTS.AVAILABLE, (data) => {
       try {

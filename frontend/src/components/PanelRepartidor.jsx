@@ -4,6 +4,10 @@ import { etiquetaEstado } from '../utils/estados'
 import { formatoDuracion } from '../utils/tiempo'
 import { useRepartidorSocket } from '../hooks/useRepartidorSocket';
 import { mensajeAmigable } from '../utils/errores'
+import { obtenerMisEntregas } from '../services/entregasService'
+
+const ESTADO_DE_ENTREGA = { ASSIGNED: 'CONFIRMED', IN_TRANSIT: 'IN_TRANSIT', DELIVERED: 'DELIVERED' }
+const aMs = (fecha) => (fecha ? new Date(fecha).getTime() : undefined)
 
 const ETIQUETA_ORIGEN = {
   gps: 'GPS del dispositivo',
@@ -107,6 +111,46 @@ function PanelRepartidor({ usuario, alCerrarSesion, onDisponibilidadChange }) {
     localizar()
   }, [localizar])
 
+  // Recupera las entregas del repartidor desde el servidor. Se usa al abrir el panel y cada
+  // vez que se reconecta: así, tras recargar o perder la conexión, no se pierde el estado
+  // de lo que ya tiene asignado.
+  const sincronizarEntregas = useCallback(async () => {
+    if (usuario.modoDemostracion || !usuario.token) return
+
+    try {
+      const lista = await obtenerMisEntregas(usuario.token)
+
+      setEntregas(
+        lista.map((entrega) => ({
+          pedidoId: entrega.orderId,
+          direccion: entrega.deliveryAddress,
+          entregaLat: Number(entrega.deliveryLat),
+          entregaLng: Number(entrega.deliveryLng),
+          deliveryId: entrega.id,
+          estado: ESTADO_DE_ENTREGA[entrega.status] ?? entrega.status,
+          asignadoEn: aMs(entrega.assignedAt) ?? Date.now(),
+          iniciadoEn: aMs(entrega.startedAt),
+          entregadoEn: aMs(entrega.deliveredAt),
+        }))
+      )
+
+      // Con una entrega en curso el repartidor está ocupado: no debe recibir más ofertas.
+      if (lista.some((entrega) => entrega.status === 'ASSIGNED' || entrega.status === 'IN_TRANSIT')) {
+        disponibleRef.current = false
+        setDisponible(false)
+      }
+    } catch (err) {
+      if (err.status === 401) alCerrarSesion?.(err.message)
+    }
+    // alCerrarSesion cambia en cada render del padre; no debe re-disparar la sincronización
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usuario.token, usuario.modoDemostracion])
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    sincronizarEntregas()
+  }, [sincronizarEntregas])
+
   // Cuenta regresiva de las ofertas
   useEffect(() => {
     const reloj = setInterval(() => setAhora(Date.now()), 1000)
@@ -193,7 +237,10 @@ function PanelRepartidor({ usuario, alCerrarSesion, onDisponibilidadChange }) {
 
   const conexion = useRepartidorSocket(usuario.token, {
     // Al reconectar se limpia el aviso de "conexión perdida"
-    alConectar: () => setError(''),
+    alConectar: () => {
+      setError('')
+      sincronizarEntregas()
+    },
     alError: (mensaje) => {
       setError(mensajeAmigable(mensaje))
       setOfertas((anteriores) => anteriores.map((oferta) => ({ ...oferta, respondiendo: false })))

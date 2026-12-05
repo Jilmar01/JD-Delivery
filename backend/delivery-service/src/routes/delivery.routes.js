@@ -9,6 +9,7 @@ import {
   assignCourier,
   updateDeliveryStatus,
   getDeliveryByOrder,
+  getMyDeliveries,
   getDeliveryHistory,
 } from "../controllers/delivery.controller.js";
 
@@ -43,6 +44,9 @@ router.get(
 );
 
 // Asignar un repartidor
+// Entregas del repartidor autenticado (debe ir antes de "/:id")
+router.get("/mine", authorize(ROLES.DELIVERY_PERSON), getMyDeliveries);
+
 router.patch("/:id/assign", authorize(ROLES.ADMIN), assignCourier);
 
 // Cambiar el estado de una entrega
