@@ -18,6 +18,8 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
   const [enviando, setEnviando] = useState(false)
   const [seguimiento, setSeguimiento] = useState(null)
   const [asignaciones, setAsignaciones] = useState({})
+  // Última ubicación recibida del repartidor de cada pedido: { [orderId]: { lat, lng } }
+  const [ubicacionesRepartidor, setUbicacionesRepartidor] = useState({})
   const [estadosEntrega, setEstadosEntrega] = useState({})
   const socketRef = useRef(null)
   const [cargando, setCargando] = useState(true)
@@ -116,6 +118,15 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
           searchStatus: 'ASSIGNED'
         }
       }))
+    })
+
+    socket.on('DRIVER_LOCATION_UPDATED', (datos) => {
+      const orderId = Number(datos?.orderId)
+      const lat = Number(datos?.lat)
+      const lng = Number(datos?.lng)
+      if (!Number.isSafeInteger(orderId) || !Number.isFinite(lat) || !Number.isFinite(lng)) return
+
+      setUbicacionesRepartidor((actuales) => ({ ...actuales, [orderId]: { lat, lng } }))
     })
 
     socket.on('ORDER_STATUS_UPDATED', (update, acknowledge) => {
@@ -513,6 +524,7 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
                 key={pedido.id}
                 pedido={pedido}
                 asignacion={asignaciones[Number(pedido.id)]}
+                ubicacionRepartidor={ubicacionesRepartidor[Number(pedido.id)]}
                 sinRepartidor={pedido.searchStatus === 'NO_DRIVERS_AVAILABLE'}
                 alVerBusqueda={setSeguimiento}
                 alBuscarRepartidor={buscarRepartidorDeNuevo}

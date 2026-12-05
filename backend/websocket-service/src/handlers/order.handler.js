@@ -1,6 +1,7 @@
 import { logger } from '../utils/logger.js';
 import { createOrderStatusService } from '../services/order-status.service.js';
 import { savePendingOrderSearch } from '../stores/pending-order-search.store.js';
+import { setActiveDelivery, clearActiveDeliveryByOrder } from '../stores/active-delivery.store.js';
 import { TCP_EVENTS } from '../protocols/message.types.js';
 import { createInternalHeaders } from '../services/jwt.service.js';
 
@@ -24,6 +25,9 @@ export const createOrderHandler = ({
   const handleOrderCancelled = async (payload) => {
     const orderId = Number(payload?.orderId);
     if (!Number.isSafeInteger(orderId) || orderId <= 0) return;
+
+    // Pedido cancelado: el cliente deja de recibir la ubicación del repartidor.
+    clearActiveDeliveryByOrder(orderId);
 
     const headers = createInternalHeaders();
     let order = null;
@@ -280,6 +284,13 @@ export const createOrderHandler = ({
         deliveryId: Number(delivery.id),
         assignedAt: delivery.assignedAt || new Date().toISOString()
       };
+
+      // A partir de ahora el cliente recibe la ubicación en vivo de este repartidor.
+      setActiveDelivery(driverId, {
+        customerId: order.customerId,
+        orderId,
+        deliveryId: delivery.id
+      });
 
       // La confirmación vuelve por TCP para que socket-service cierre el despacho.
       tcpClient.sendMessage('ASSIGNMENT_CONFIRMED', assignment);

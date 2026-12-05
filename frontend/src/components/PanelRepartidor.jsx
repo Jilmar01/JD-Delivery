@@ -3,6 +3,13 @@ import MapaRepartidor from './MapaRepartidor'
 import { etiquetaEstado } from '../utils/estados'
 import { formatoDuracion } from '../utils/tiempo'
 import { useRepartidorSocket } from '../hooks/useRepartidorSocket';
+import { mensajeAmigable } from '../utils/errores'
+
+const ETIQUETA_ORIGEN = {
+  gps: 'GPS del dispositivo',
+  manual: 'fijada por ti en el mapa',
+  defecto: 'aproximada',
+}
 
 const POSICION_POR_DEFECTO = { lat: -0.180653, lng: -78.467834 }
 const LATIDO_MS = 10000
@@ -41,6 +48,9 @@ function PanelRepartidor({ usuario, alCerrarSesion, onDisponibilidadChange }) {
   const [ofertas, setOfertas] = useState([])
   const [entregas, setEntregas] = useState([])
   const [aviso, setAviso] = useState('')
+  // gps | manual | defecto: con 'defecto' la posición es solo aproximada y puede no ser la real
+  const [origenUbicacion, setOrigenUbicacion] = useState('defecto')
+  const [avisoUbicacion, setAvisoUbicacion] = useState('')
   const [error, setError] = useState('')
   const [ahora, setAhora] = useState(() => Date.now())
 
@@ -67,7 +77,7 @@ function PanelRepartidor({ usuario, alCerrarSesion, onDisponibilidadChange }) {
   const localizar = useCallback(() => {
     const respaldo = (mensaje) => {
       setPosicion((actual) => actual ?? POSICION_POR_DEFECTO)
-      setAviso(mensaje)
+      setAvisoUbicacion(mensaje)
     }
 
     if (!navigator.geolocation) {
@@ -81,6 +91,8 @@ function PanelRepartidor({ usuario, alCerrarSesion, onDisponibilidadChange }) {
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         setPosicion({ lat: coords.latitude, lng: coords.longitude })
+        setOrigenUbicacion('gps')
+        setAvisoUbicacion('')
         setAviso('')
       },
       () =>
@@ -180,8 +192,10 @@ function PanelRepartidor({ usuario, alCerrarSesion, onDisponibilidadChange }) {
   }
 
   const conexion = useRepartidorSocket(usuario.token, {
+    // Al reconectar se limpia el aviso de "conexión perdida"
+    alConectar: () => setError(''),
     alError: (mensaje) => {
-      setError(mensaje)
+      setError(mensajeAmigable(mensaje))
       setOfertas((anteriores) => anteriores.map((oferta) => ({ ...oferta, respondiendo: false })))
     },
     alEvento,
@@ -211,6 +225,8 @@ function PanelRepartidor({ usuario, alCerrarSesion, onDisponibilidadChange }) {
 
 function moverA(punto) {
   setPosicion(punto)
+  setOrigenUbicacion('manual')
+  setAvisoUbicacion('')
   posicionRef.current = punto
   enviarUbicacion(punto, disponibleRef.current)
 }
@@ -324,7 +340,9 @@ return (
                 {disponible ? 'Disponible para pedidos' : 'No disponible'}
               </span>
               <span className="block text-xs text-blue-100/70">
-                {disponible ? 'Estás recibiendo ofertas' : 'Actívalo para recibir ofertas'}
+                {disponible
+                  ? (origenUbicacion === 'defecto' && avisoUbicacion ? 'Con ubicación aproximada' : 'Estás recibiendo ofertas')
+                  : 'Actívalo para recibir ofertas'}
               </span>
             </span>
           </button>
@@ -354,6 +372,29 @@ return (
         <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm leading-5 text-red-700">
           {error}
         </p>
+      )}
+      {origenUbicacion === 'defecto' && avisoUbicacion && (
+        <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-200 text-amber-900">
+              <Icono ruta={RUTAS.pin} className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="text-sm font-bold text-amber-950">Estás usando una ubicación aproximada</p>
+              <p className="mt-0.5 text-sm leading-5 text-amber-900">
+                {avisoUbicacion} Las ofertas se reparten según tu cercanía al destino, así que si tu
+                ubicación no es la real podrías recibir pedidos que no te corresponden o no recibir ninguno.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={localizar}
+            className="shrink-0 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-amber-950 transition hover:bg-amber-400 focus:outline-none focus:ring-4 focus:ring-amber-400/40"
+          >
+            Reintentar ubicación
+          </button>
+        </div>
       )}
       {aviso && (
         <p role="status" className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm leading-5 text-blue-900">
@@ -386,7 +427,7 @@ return (
           )}
           {posicion && (
             <p className="text-xs text-slate-500">
-              Posición enviada: {posicion.lat.toFixed(5)}, {posicion.lng.toFixed(5)} · se renueva cada 10 s y
+              Posición enviada ({ETIQUETA_ORIGEN[origenUbicacion]}): {posicion.lat.toFixed(5)}, {posicion.lng.toFixed(5)} · se renueva cada 10 s y
               el servidor la usa para elegir a los más cercanos.
             </p>
           )}
@@ -419,6 +460,7 @@ return (
                   const restante = Math.max(0, new Date(oferta.expiraEn).getTime() - ahora)
                   const segundos = Math.ceil(restante / 1000)
                   const porcentaje = Math.min(100, (restante / total) * 100)
+                  const urgente = segundos <= 10
                   return (
                     <li key={oferta.pedidoId} className="overflow-hidden rounded-2xl border border-amber-200 bg-amber-50">
                       <div className="p-4">
@@ -427,7 +469,7 @@ return (
                             <p className="text-xs font-semibold uppercase tracking-wider text-amber-700">Nuevo pedido</p>
                             <p className="text-lg font-bold text-slate-950">#{oferta.pedidoId}</p>
                           </div>
-                          <span className="rounded-full bg-white px-3 py-1 text-xs font-bold tabular-nums text-amber-800 ring-1 ring-amber-200">
+                          <span className={`rounded-full px-3 py-1 text-xs font-bold tabular-nums ring-1 ${urgente ? 'animate-pulse bg-red-100 text-red-700 ring-red-300' : 'bg-white text-amber-800 ring-amber-200'}`}>
                             {segundos} s
                           </span>
                         </div>
@@ -458,7 +500,7 @@ return (
                         </div>
                       </div>
                       <div className="h-1.5 bg-amber-100" aria-hidden="true">
-                        <div className="h-full bg-amber-400 transition-[width] duration-1000 ease-linear" style={{ width: `${porcentaje}%` }} />
+                        <div className={`h-full transition-[width] duration-1000 ease-linear ${urgente ? 'bg-red-500' : 'bg-amber-400'}`} style={{ width: `${porcentaje}%` }} />
                       </div>
                     </li>
                   )

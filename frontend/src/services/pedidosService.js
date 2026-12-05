@@ -1,3 +1,5 @@
+import { mensajeConexion, mensajePorEstado } from '../utils/errores'
+
 // Order REST uses the Vite proxy in development; Socket.IO uses its configured service URL.
 const ORDER_API_URL = import.meta.env.VITE_ORDER_API_URL || 'http://localhost:3001'
 const API_URL = import.meta.env.DEV ? '' : ORDER_API_URL.replace(/\/+$/, '')
@@ -26,7 +28,7 @@ async function solicitar(url, { token, cuerpo, ...opciones } = {}) {
     })
   } catch (error) {
     throw crearError(
-      'No se pudo conectar con el servicio de pedidos. Verifica que el backend esté activo y que la URL sea correcta.',
+      mensajeConexion('el servicio de pedidos'),
       undefined,
       error
     )
@@ -41,10 +43,9 @@ async function solicitar(url, { token, cuerpo, ...opciones } = {}) {
 
   if (!respuesta.ok || datos.success === false) {
     throw crearError(
-      respuesta.status === 401
-        ? 'La sesión expiró o el token no es válido. Inicia sesión nuevamente.'
-        : datos.message ||
-            `La solicitud al servicio de pedidos falló (HTTP ${respuesta.status}).`,
+      respuesta.status === 401 || respuesta.status >= 500
+        ? mensajePorEstado(respuesta.status, 'El servicio de pedidos')
+        : datos.message || mensajePorEstado(respuesta.status, 'El servicio de pedidos'),
       respuesta.status
     )
   }

@@ -1,3 +1,4 @@
+import { mensajeConexion, mensajePorEstado } from '../utils/errores'
 
 const AUTH_API_URL = import.meta.env.VITE_AUTH_API_URL || 'http://localhost:3003'
 
@@ -7,7 +8,7 @@ async function solicitarAuth(ruta, opciones) {
   } catch (error) {
     if (error instanceof TypeError) {
       throw new Error(
-        'No se pudo conectar con autenticación. Verifica que el servicio configurado esté activo.',
+        mensajeConexion('el servicio de autenticación'),
         { cause: error }
       )
     }
@@ -32,7 +33,7 @@ async function leerRespuesta(respuesta, mensajePorDefecto) {
   if (!respuesta.ok) {
     if (respuesta.status >= 500) {
       throw new Error(
-        `El servicio de autenticación no está disponible (HTTP ${respuesta.status}). Verifica que el backend esté activo.`
+        mensajePorEstado(respuesta.status, 'El servicio de autenticación')
       )
     }
 

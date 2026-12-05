@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import ProductosPedido from './ProductosPedido'
 import TiempoEntrega from './TiempoEntrega'
+import MapaSeguimiento from './MapaSeguimiento'
 import { formatoMoneda } from '../utils/catalogo'
 import { ESTADOS_PROGRESO_PEDIDO, etiquetaEstado } from '../utils/estados'
 
@@ -17,6 +18,7 @@ const ESTADOS_CANCELABLES = ['PENDING', 'CONFIRMED', 'PREPARING', 'IN_TRANSIT']
 function PedidoEnCurso({
   pedido,
   asignacion,
+  ubicacionRepartidor,
   sinRepartidor,
   alVerBusqueda,
   alBuscarRepartidor,
@@ -35,6 +37,9 @@ function PedidoEnCurso({
   const enCurso = Boolean(asignadoEn) && estadoVisible !== 'DELIVERED'
   const indiceActual = ESTADOS_PROGRESO_PEDIDO.indexOf(estadoVisible)
   const pendiente = estadoVisible === 'PENDING'
+  // El mapa aparece cuando ya hay repartidor asignado y el pedido sigue en camino
+  const mostrarMapa = ['CONFIRMED', 'PREPARING', 'IN_TRANSIT'].includes(estadoVisible) &&
+    Number.isFinite(Number(pedido.lat)) && Number.isFinite(Number(pedido.lng))
   // El cliente puede cancelar mientras el pedido siga en progreso: si el repartidor ya lo aceptó
   // y no llega, es la salida para no quedar esperando indefinidamente
   const cancelable = ESTADOS_CANCELABLES.includes(estadoVisible)
@@ -99,6 +104,19 @@ function PedidoEnCurso({
           </p>
           <p className="mt-1 break-words text-sm leading-6 text-slate-800">{pedido.direccion}</p>
         </div>
+
+        {mostrarMapa && (
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Seguimiento en el mapa
+            </p>
+            <MapaSeguimiento
+              destino={{ lat: Number(pedido.lat), lng: Number(pedido.lng) }}
+              repartidor={ubicacionRepartidor ?? null}
+              direccion={pedido.direccion}
+            />
+          </div>
+        )}
 
         {sinRepartidor && pendiente && (
           <div role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-4">

@@ -8,6 +8,7 @@ import {
 import { env } from '../config/env.js';
 import { createOrderStatusService } from '../services/order-status.service.js';
 import { createInternalHeaders } from '../services/jwt.service.js';
+import { getActiveDelivery, clearActiveDeliveryByDriver } from '../stores/active-delivery.store.js';
 
 export const createDriverHandler = ({
   tcpClient,
@@ -16,6 +17,20 @@ export const createDriverHandler = ({
   notificationService
 }) => {
   const { avanzarEstadoPedido } = createOrderStatusService(env);
+
+  // Si el repartidor tiene una entrega en curso, el cliente ve su posición en el mapa.
+  const forwardLocationToCustomer = (driverId, location) => {
+    const active = getActiveDelivery(driverId);
+    if (!active) return;
+
+    notificationService.notifyCustomerLocation(active.customerId, {
+      orderId: active.orderId,
+      deliveryId: active.deliveryId,
+      lat: location.latitude,
+      lng: location.longitude,
+      at: new Date().toISOString()
+    });
+  };
 
   const sendToTcp = (type, payload) => {
     return tcpClient.sendMessage(type, payload);
@@ -118,6 +133,7 @@ export const createDriverHandler = ({
 
       if (updatedDelivery.status === 'DELIVERED') {
         try {
+          clearActiveDeliveryByDriver(userId);
           sendToTcp(TCP_EVENTS.DRIVER_DELIVERY_COMPLETED, {
             driverId: userId,
             orderId: delivery.orderId
@@ -187,6 +203,8 @@ export const createDriverHandler = ({
           );
         }
 
+        forwardLocationToCustomer(userId, location);
+
         sendToTcp(TCP_EVENTS.DRIVER_AVAILABLE, {
           driverId: userId,
           location: {
@@ -215,6 +233,8 @@ export const createDriverHandler = ({
           userId,
           data.location
         );
+
+        forwardLocationToCustomer(userId, location);
 
         sendToTcp(TCP_EVENTS.DRIVER_LOCATION_UPDATED, {
           driverId: userId,
