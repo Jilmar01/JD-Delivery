@@ -201,6 +201,7 @@ const startApplication = async () => {
     console.log(`Servicio: ${SERVICE_NAME}`);
     console.log(`Puerto TCP: ${address.port}`);
     console.log('Protocolo: TCP');
+    logger.info(`Servicio ${SERVICE_NAME} escuchando por TCP en el puerto ${address.port}`);
     console.log('-----------------------------------');
 
   } catch (error) {

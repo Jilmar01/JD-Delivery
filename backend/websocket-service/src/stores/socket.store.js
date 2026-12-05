@@ -1,3 +1,4 @@
+import { logger } from '../utils/logger.js';
 const sockets = new Map();
 
 export const addSocket = (userId, socketId, role) => {
@@ -14,7 +15,7 @@ export const addSocket = (userId, socketId, role) => {
   user.connections.add(socketId);
 
   if (role === 'DRIVER') {
-    console.info(`INFO: Repartidor conectado: ${userId}`);
+    logger.info(`Repartidor conectado: ${userId}`);
   }
 
   return user;

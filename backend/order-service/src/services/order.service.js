@@ -1,3 +1,4 @@
+import { logger } from "../utils/logger.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../config/database.js";
 import axios from "axios";
@@ -207,7 +208,7 @@ export const createOrder = async (orderData, user) => {
       deliveryLng: Number(order.deliveryLng),
     });
   } catch (error) {
-    console.error("Pedido creado, pero no se notificó al servidor TCP:", error.message);
+    logger.error("Pedido creado, pero no se notificó al servidor TCP:", error.message);
   }
  
   return order;
@@ -360,7 +361,7 @@ export const updateOrderStatus = async (idParam, status, user) => {
         orderId: updatedOrder.id,
       });
     } catch (error) {
-      console.error(
+      logger.error(
         "Pedido cancelado en BD, pero no se notificó al TCP Server:",
         error.message
       );

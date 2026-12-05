@@ -96,8 +96,25 @@ export const createTcpClient = ({
         if (wasConnected) {
           onDisconnect();
         }
+
+        scheduleReconnect();
       });
     });
+  };
+
+  // Reconexión automática: si el socket-service se reinicia o aún no estaba
+  // arriba, se reintenta cada 2 s en vez de dejar las ofertas sin canal.
+  const RECONNECT_DELAY_MS = 2000;
+  let manualDisconnect = false;
+  let reconnectTimer = null;
+
+  const scheduleReconnect = () => {
+    if (manualDisconnect || reconnectTimer) return;
+
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      connect().catch(() => {});
+    }, RECONNECT_DELAY_MS);
   };
 
   const sendMessage = (type, payload, correlationId) => {
@@ -131,6 +148,9 @@ export const createTcpClient = ({
   };
 
   const disconnect = () => {
+    manualDisconnect = true;
+    clearTimeout(reconnectTimer);
+
     if (socket && !socket.destroyed) {
       socket.end();
     }

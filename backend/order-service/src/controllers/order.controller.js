@@ -1,8 +1,9 @@
+import { logger } from "../utils/logger.js";
 import * as orderService from "../services/order.service.js";
 import { successResponse, errorResponse } from "../utils/response.js";
 
 const handleError = (res, error, operation) => {
-  console.error(`${operation}:`, error);
+  logger.error(`${operation}:`, error);
 
   const statusCode = error.status || 500;
 
@@ -62,6 +63,17 @@ export const getOrderById = async (req, res) => {
     );
   } catch (error) {
     return handleError(res, error, "Error al consultar pedido");
+  }
+};
+
+// DELETE /api/orders/:id
+export const deleteOrder = async (req, res) => {
+  try {
+    const order = await orderService.deleteOrder(req.params.id);
+
+    return successResponse(res, "Pedido eliminado correctamente", order);
+  } catch (error) {
+    return handleError(res, error, "Error al eliminar pedido");
   }
 };
 

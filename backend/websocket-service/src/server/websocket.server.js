@@ -1,3 +1,4 @@
+import { logger } from '../utils/logger.js';
 import { Server } from 'socket.io';
 
 import { env } from '../config/env.js';
@@ -29,7 +30,7 @@ export const createWebSocketServer = ({
   });
 
   io.engine.on('connection_error', (error) => {
-    console.error('ERROR: Error de conexión Socket.IO:', {
+    logger.error('Error de conexión Socket.IO:', {
       code: error.code,
       message: error.message,
       transport: error.context?.transport?.name

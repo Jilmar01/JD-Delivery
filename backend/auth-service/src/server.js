@@ -1,3 +1,5 @@
+import { httpLogger } from "./utils/http-logger.js";
+import { logger, getLogSummary } from "./utils/logger.js";
 import express from "express";
 import cors from "cors";
 import { env } from "./config/env.js";
@@ -12,6 +14,9 @@ const app = express();
 
 // Middlewares globales
 app.use(express.json());
+app.use(httpLogger);
+// Resumen de logs por nivel (Lab 4)
+app.get('/logs/resumen', (req, res) => res.json(getLogSummary()));
 app.use(cors({ origin: true, credentials: true }));
 app.use(defaultRoutes);
 
@@ -32,8 +37,8 @@ app.use(notFoundHandler);
 
 // Conexion con la base de datos
 prisma.$connect()
-  .then(() => console.log("Conexión con PostgreSQL exitosa"))
-  .catch((error) => console.error("Error de conexión:", error.message));
+  .then(() => logger.info("Conexión con PostgreSQL exitosa"))
+  .catch((error) => logger.error("Error de conexión:", error.message));
 
 
 // Iniciar el servidor en el puerto configurado.
@@ -43,5 +48,6 @@ app.listen(env.port, () => {
   console.log(`Puerto: ${env.port}`);
   console.log(`URL: http://localhost:${env.port}`);
   console.log(`Health: http://localhost:${env.port}/api/auth/health`);
+  logger.info(`Servicio ${env.serviceName} escuchando en el puerto ${env.port}`);
   console.log("-----------------------------------");
 });

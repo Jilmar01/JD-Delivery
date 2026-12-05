@@ -33,7 +33,10 @@ export default defineConfig(({ mode }) => {
           rewrite: (path) => path.replace(/^\/deliveries-api/, ''),
         },
       },
-      host: true
+      host: true,
+      // Puerto fijo: el websocket-service solo acepta CORS desde http://localhost:5173.
+      port: 5173,
+      strictPort: true,
     },
   }
 })

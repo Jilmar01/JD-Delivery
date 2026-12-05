@@ -1,8 +1,9 @@
+import { logger } from "../utils/logger.js";
 import * as productService from "../services/product.service.js"
 import { successResponse, errorResponse } from "../utils/response.js";
 
 const handleError = (res, error, operation) => {
-  console.error(`${operation}:`, error);
+  logger.error(`${operation}:`, error);
 
   const statusCode = error.status || 500;
 

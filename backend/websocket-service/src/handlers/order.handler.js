@@ -1,3 +1,4 @@
+import { logger } from '../utils/logger.js';
 import { createOrderStatusService } from '../services/order-status.service.js';
 import { savePendingOrderSearch } from '../stores/pending-order-search.store.js';
 import { TCP_EVENTS } from '../protocols/message.types.js';
@@ -38,7 +39,7 @@ export const createOrderHandler = ({
         'No se pudo consultar el pedido cancelado.'
       );
     } catch (error) {
-      console.error(`ERROR: No se pudo obtener el cliente del pedido ${orderId}:`, error.message);
+      logger.error(`No se pudo obtener el cliente del pedido ${orderId}:`, error.message);
     }
 
     try {
@@ -51,7 +52,7 @@ export const createOrderHandler = ({
       if (deliveryResponse.ok && result?.success) {
         delivery = result.data;
       } else {
-        console.error(`ERROR: No se pudo consultar la entrega del pedido ${orderId}:`, result?.message);
+        logger.error(`No se pudo consultar la entrega del pedido ${orderId}:`, result?.message);
       }
 
       if (delivery && delivery.status !== 'CANCELLED' && delivery.status !== 'DELIVERED') {
@@ -69,13 +70,13 @@ export const createOrderHandler = ({
         const updateResult = await updateResponse.json().catch(() => null);
 
         if (!updateResponse.ok || !updateResult?.success || !updateResult.data) {
-          console.error(`ERROR: No se pudo cancelar la entrega ${delivery.id}:`, updateResult?.message);
+          logger.error(`No se pudo cancelar la entrega ${delivery.id}:`, updateResult?.message);
         } else {
           delivery = updateResult.data;
         }
       }
     } catch (error) {
-      console.error(`ERROR: Error actualizando Delivery Service para el pedido ${orderId}:`, error.message);
+      logger.error(`Error actualizando Delivery Service para el pedido ${orderId}:`, error.message);
     }
 
     const driverId = delivery?.courierId ?? payload.driverId ?? null;
@@ -113,7 +114,7 @@ export const createOrderHandler = ({
       );
       notificationService.notifyAdminOrderCreated(order);
     } catch (error) {
-      console.error(`ERROR: No se pudo notificar el nuevo pedido ${orderId} al administrador:`, error.message);
+      logger.error(`No se pudo notificar el nuevo pedido ${orderId} al administrador:`, error.message);
     }
   };
 
@@ -141,11 +142,11 @@ export const createOrderHandler = ({
       };
       savePendingOrderSearch(order.customerId, update);
       const notified = notificationService.notifyOrderStatus(String(order.customerId), update);
-      console.info(
-        `INFO: Pedido ${orderId}: aviso terminal guardado; entrega Socket.IO ${notified ? 'intentada' : 'pendiente de reconexión'}.`
+      logger.info(
+        `Pedido ${orderId}: aviso terminal guardado; entrega Socket.IO ${notified ? 'intentada' : 'pendiente de reconexión'}.`
       );
     } catch (error) {
-      console.error(`ERROR: No se pudo notificar la falta de repartidores para ${orderId}:`, error.message);
+      logger.error(`No se pudo notificar la falta de repartidores para ${orderId}:`, error.message);
     }
   };
 
@@ -176,7 +177,7 @@ export const createOrderHandler = ({
       savePendingOrderSearch(order.customerId, update);
       notificationService.notifyOrderStatus(String(order.customerId), update);
     } catch (error) {
-      console.error(`ERROR: No se pudo notificar la oferta vencida del pedido ${orderId}:`, error.message);
+      logger.error(`No se pudo notificar la oferta vencida del pedido ${orderId}:`, error.message);
     }
   };
 
@@ -269,7 +270,7 @@ export const createOrderHandler = ({
       try {
         updatedOrder = await avanzarEstadoPedido(orderId, 'PREPARING');
       } catch (error) {
-        console.error(`ERROR: No se pudo actualizar el pedido ${orderId} a PREPARING:`, error.message);
+        logger.error(`No se pudo actualizar el pedido ${orderId} a PREPARING:`, error.message);
       }
 
       const assignment = {
@@ -313,7 +314,7 @@ export const createOrderHandler = ({
       try {
         tcpClient.sendMessage('ASSIGNMENT_FAILED', failure);
       } catch (tcpError) {
-        console.error('ERROR: No se pudo devolver el fallo a socket-service:', tcpError.message);
+        logger.error('No se pudo devolver el fallo a socket-service:', tcpError.message);
       }
     }
   };

@@ -1,3 +1,4 @@
+import { logger } from '../utils/logger.js';
 import {
   getPendingOrderSearches,
   removePendingOrderSearch
@@ -17,7 +18,7 @@ export const createCustomerHandler = ({ socketStore, tcpClient, env }) => {
         if (error) return;
 
         removePendingOrderSearch(userId, update.orderId);
-        console.info(`INFO: Aviso pendiente del pedido ${update.orderId} confirmado por el cliente ${userId}.`);
+        logger.info(`Aviso pendiente del pedido ${update.orderId} confirmado por el cliente ${userId}.`);
       });
     }
 
@@ -70,12 +71,12 @@ export const createCustomerHandler = ({ socketStore, tcpClient, env }) => {
       }
     });
 
-    console.info(`INFO: Cliente conectado: ${userId}`);
+    logger.info(`Cliente conectado: ${userId}`);
 
     socket.on('disconnect', (reason) => {
       socketStore.removeSocket(userId, socket.id);
 
-      console.info(`INFO: Cliente desconectado: ${userId} (motivo: ${reason})`);
+      logger.info(`Cliente desconectado: ${userId} (motivo: ${reason})`);
     });
   };
 

@@ -1,3 +1,4 @@
+import { logger } from '../utils/logger.js';
 import {
   DRIVER_EVENTS,
   OFFER_EVENTS,
@@ -100,8 +101,7 @@ export const createDriverHandler = ({
       try {
         updatedOrder = await avanzarEstadoPedido(delivery.orderId, updatedDelivery.status);
       } catch (error) {
-        console.error(
-          'ERROR:',
+        logger.error(
           `La entrega ${deliveryId} cambió a ${updatedDelivery.status}, pero Order Service no se sincronizó:`,
           error.message
         );
@@ -123,7 +123,7 @@ export const createDriverHandler = ({
             orderId: delivery.orderId
           });
         } catch (error) {
-          console.error('ERROR: No se pudo liberar al repartidor en socket-service:', error.message);
+          logger.error('No se pudo liberar al repartidor en socket-service:', error.message);
         }
       }
 
@@ -165,7 +165,7 @@ export const createDriverHandler = ({
           driverId: userId
         });
       } catch (error) {
-        console.error('ERROR: Error al registrar repartidor:', error.message);
+        logger.error('Error al registrar repartidor:', error.message);
       }
     }
 
@@ -182,8 +182,8 @@ export const createDriverHandler = ({
           previous.latitude !== location.latitude ||
           previous.longitude !== location.longitude
         ) {
-          console.info(
-            `INFO: Ubicación seleccionada del repartidor ${userId}: ${location.latitude.toFixed(6)}, ${location.longitude.toFixed(6)}`
+          logger.info(
+            `Ubicación seleccionada del repartidor ${userId}: ${location.latitude.toFixed(6)}, ${location.longitude.toFixed(6)}`
           );
         }
 
@@ -251,7 +251,7 @@ export const createDriverHandler = ({
             driverId: userId
           });
         } catch (error) {
-          console.error('ERROR: Error al desconectar repartidor:', error.message);
+          logger.error('Error al desconectar repartidor:', error.message);
         }
 
         locationService.removeDriverLocation(userId);

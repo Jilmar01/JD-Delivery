@@ -1,3 +1,5 @@
+import { httpLogger } from './utils/http-logger.js';
+import { logger, getLogSummary } from './utils/logger.js';
 import express from 'express';
 import http from 'node:http';
 
@@ -21,6 +23,9 @@ import {
 const app = express();
 
 app.use(express.json());
+app.use(httpLogger);
+// Resumen de logs por nivel (Lab 4)
+app.get('/logs/resumen', (req, res) => res.json(getLogSummary()));
 
 app.use((req, res, next) => {
   const origin = req.headers.origin;
@@ -69,15 +74,15 @@ const tcpClient = createTcpClient({
   serviceUrl: env.socketServiceUrl,
 
   onConnect: () => {
-    console.info('INFO: Conexión TCP establecida.');
+    logger.info('Conexión TCP establecida.');
   },
 
   onDisconnect: () => {
-    console.info('INFO: Conexión TCP cerrada.');
+    logger.info('Conexión TCP cerrada.');
   },
 
   onError: (error) => {
-    console.error('ERROR: Error TCP:', error.message);
+    logger.error('Error TCP:', error.message);
   }
 });
 
@@ -108,7 +113,10 @@ tcpClient.setMessageHandler((message) => {
 
 const startServer = async () => {
   try {
-    await tcpClient.connect();
+    // Si el socket-service aún no está listo no se aborta: tcpClient reintenta solo.
+    await tcpClient.connect().catch((error) => {
+      logger.warn('socket-service no disponible, se reintentará:', error.message);
+    });
 
     httpServer.listen(env.port, () => {
       console.log('-----------------------------------');
@@ -116,16 +124,17 @@ const startServer = async () => {
       console.log(`Puerto: ${env.port}`);
       console.log(`URL: http://localhost:${env.port}`);
       console.log(`Health: http://localhost:${env.port}/api/websocket/health`);
+  logger.info(`Servicio ${env.serviceName} escuchando en el puerto ${env.port}`);
       console.log('-----------------------------------');
     });
   } catch (error) {
-    console.error('ERROR: No se pudo iniciar el servidor:', error.message);
+    logger.error('No se pudo iniciar el servidor:', error.message);
     process.exit(1);
   }
 };
 
 const shutdown = () => {
-  console.info('INFO: Cerrando WebSocket Server...');
+  logger.info('Cerrando WebSocket Server...');
 
   tcpClient.disconnect();
   io.close();

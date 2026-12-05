@@ -37,9 +37,17 @@ export const createDriverHandler = ({ onAvailable = async () => {} } = {}) => {
 
   const handleAvailable = async (payload) => {
 
-    const driver = getDriver(payload.driverId);
+    // Si el socket-service se reinició perdió a sus repartidores; el latido
+    // DRIVER_AVAILABLE los vuelve a registrar en lugar de ignorarlos.
+    let driver = getDriver(payload.driverId);
 
-    if (!driver) return null;
+    if (!driver) {
+      addDriver(payload.driverId, payload.location);
+      driver = getDriver(payload.driverId);
+      logger.info('Repartidor re-registrado desde DRIVER_AVAILABLE', {
+        driverId: payload.driverId
+      });
+    }
 
     const nextLocation = payload.location;
     const positionChanged =
