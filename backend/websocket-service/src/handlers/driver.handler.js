@@ -8,6 +8,7 @@ import {
 import { env } from '../config/env.js';
 import { createOrderStatusService } from '../services/order-status.service.js';
 import { createInternalHeaders } from '../services/jwt.service.js';
+import { createOrderCustomerService } from '../services/order-customer.service.js';
 import {
   getActiveDelivery,
   setActiveDelivery,
@@ -21,6 +22,7 @@ export const createDriverHandler = ({
   notificationService
 }) => {
   const { avanzarEstadoPedido } = createOrderStatusService(env);
+  const { getCustomerId } = createOrderCustomerService(env);
 
   // Si el repartidor tiene una entrega en curso, el cliente ve su posición en el mapa.
   const forwardLocationToCustomer = (driverId, location) => {
@@ -90,7 +92,11 @@ export const createDriverHandler = ({
       const orderResult = await orderResponse.json().catch(() => null);
 
       if (!orderResponse.ok || !orderResult?.success || !orderResult.data?.customerId) {
-        throw new Error(orderResult?.message || 'No se pudo consultar el cliente del pedido');
+        throw new Error(
+          orderResponse.status === 404
+            ? `El pedido #${delivery.orderId} de esta entrega ya no existe. Pide a un administrador que la cierre.`
+            : orderResult?.message || 'No se pudo consultar el cliente del pedido'
+        );
       }
 
       // Solicitar actualización al Delivery Service
@@ -172,11 +178,11 @@ export const createDriverHandler = ({
     }
   };
 
-  // Si el servidor se reinició la memoria se pierde: se reconstruye la entrega en curso
-  // desde Delivery Service para que el cliente siga viendo al repartidor en el mapa.
-  const restoreActiveDelivery = async (driverId) => {
-    if (getActiveDelivery(driverId)) return;
-
+  // Al (re)conectarse el repartidor se reconstruye su contexto desde Delivery Service:
+  //  - qué cliente espera cada entrega, para que vea su nombre (evento DELIVERY_CONTEXT);
+  //  - la entrega activa en memoria, para que el mapa del cliente siga actualizándose
+  //    aunque este servidor se haya reiniciado.
+  const restoreDeliveryContext = async (socket, driverId) => {
     try {
       const response = await fetch(`${env.deliveryServiceUrl}/api/deliveries/mine`, {
         headers: createInternalHeaders({ id: driverId, role: 'DELIVERY_PERSON' })
@@ -184,24 +190,24 @@ export const createDriverHandler = ({
       const result = await response.json().catch(() => null);
       if (!response.ok || !result?.success) return;
 
-      const current = result.data.find((d) => ['ASSIGNED', 'IN_TRANSIT'].includes(d.status));
-      if (!current) return;
+      const contexts = [];
+      for (const delivery of result.data) {
+        const customerId = await getCustomerId(delivery.orderId);
+        // Pedido inexistente (entrega huérfana): no se muestra ningún cliente.
+        if (!customerId) continue;
 
-      const orderResponse = await fetch(`${env.orderServiceUrl}/api/orders/${current.orderId}`, {
-        headers: createInternalHeaders()
-      });
-      const orderResult = await orderResponse.json().catch(() => null);
-      const customerId = orderResult?.data?.customerId;
-      if (!orderResponse.ok || customerId == null) return;
+        contexts.push({ orderId: delivery.orderId, customerId });
 
-      setActiveDelivery(driverId, {
-        customerId,
-        orderId: current.orderId,
-        deliveryId: current.id
-      });
-      logger.info(`Entrega ${current.id} restaurada para el repartidor ${driverId}`);
+        const active = ['ASSIGNED', 'IN_TRANSIT'].includes(delivery.status);
+        if (active && !getActiveDelivery(driverId)) {
+          setActiveDelivery(driverId, { customerId, orderId: delivery.orderId, deliveryId: delivery.id });
+          logger.info(`Entrega ${delivery.id} restaurada para el repartidor ${driverId}`);
+        }
+      }
+
+      if (contexts.length > 0) socket.emit('DELIVERY_CONTEXT', contexts);
     } catch (error) {
-      logger.warn(`No se pudo restaurar la entrega en curso del repartidor ${driverId}:`, error.message);
+      logger.warn(`No se pudo restaurar el contexto del repartidor ${driverId}:`, error.message);
     }
   };
 
@@ -222,7 +228,7 @@ export const createDriverHandler = ({
       }
     }
 
-    restoreActiveDelivery(userId);
+    restoreDeliveryContext(socket, userId);
 
     socket.on(DRIVER_EVENTS.AVAILABLE, (data) => {
       try {

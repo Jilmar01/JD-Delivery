@@ -4,6 +4,7 @@ import { savePendingOrderSearch } from '../stores/pending-order-search.store.js'
 import { setActiveDelivery, clearActiveDeliveryByOrder } from '../stores/active-delivery.store.js';
 import { TCP_EVENTS } from '../protocols/message.types.js';
 import { createInternalHeaders } from '../services/jwt.service.js';
+import { createOrderCustomerService } from '../services/order-customer.service.js';
 
 const readServiceResponse = async (response, defaultMessage) => {
   const result = await response.json().catch(() => null);
@@ -21,6 +22,7 @@ export const createOrderHandler = ({
   env
 }) => {
   const { avanzarEstadoPedido } = createOrderStatusService(env);
+  const { getCustomerId } = createOrderCustomerService(env);
 
   const handleOrderCancelled = async (payload) => {
     const orderId = Number(payload?.orderId);
@@ -296,7 +298,10 @@ export const createOrderHandler = ({
       tcpClient.sendMessage('ASSIGNMENT_CONFIRMED', assignment);
 
       // WebSocket Server distribuye la asignación a los dos usuarios.
-      notificationService.notifyAssignmentConfirmed(driverId, assignment);
+      notificationService.notifyAssignmentConfirmed(driverId, {
+        ...assignment,
+        customerId: String(order.customerId)
+      });
       notificationService.notifyCustomerAssignment(order.customerId, {
         ...assignment,
         customerId: order.customerId
@@ -354,9 +359,15 @@ export const createOrderHandler = ({
     }
 
     switch (type) {
-      case 'OFFER_ORDER':
-        notificationService.notifyDriverOffer(payload.driverId, payload);
+      case 'OFFER_ORDER': {
+        // La oferta incluye el cliente para que el repartidor vea su nombre.
+        const customerId = await getCustomerId(payload.orderId);
+        notificationService.notifyDriverOffer(
+          payload.driverId,
+          customerId ? { ...payload, customerId } : payload
+        );
         break;
+      }
 
       case 'CANCEL_OFFER':
         notificationService.notifyOfferCancelled(payload.driverId, payload);

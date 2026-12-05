@@ -5,6 +5,7 @@ import { formatoDuracion } from '../utils/tiempo'
 import { useRepartidorSocket } from '../hooks/useRepartidorSocket';
 import { mensajeAmigable } from '../utils/errores'
 import { obtenerMisEntregas } from '../services/entregasService'
+import { useNombres } from '../hooks/useNombres'
 
 const ESTADO_DE_ENTREGA = { ASSIGNED: 'CONFIRMED', IN_TRANSIT: 'IN_TRANSIT', DELIVERED: 'DELIVERED' }
 const aMs = (fecha) => (fecha ? new Date(fecha).getTime() : undefined)
@@ -52,6 +53,12 @@ function PanelRepartidor({ usuario, alCerrarSesion, onDisponibilidadChange }) {
   const [ofertas, setOfertas] = useState([])
   const [entregas, setEntregas] = useState([])
   const [aviso, setAviso] = useState('')
+  const [clientes, setClientes] = useState({})
+  const nombres = useNombres(Object.values(clientes).concat(usuario.id), usuario.token)
+  const nombreCliente = (pedidoId) => {
+    const id = clientes[pedidoId]
+    return id == null ? null : nombres[id] ?? `cliente #${id}`
+  }
   // gps | manual | defecto: con 'defecto' la posición es solo aproximada y puede no ser la real
   const [origenUbicacion, setOrigenUbicacion] = useState('defecto')
   const [avisoUbicacion, setAvisoUbicacion] = useState('')
@@ -164,6 +171,17 @@ function PanelRepartidor({ usuario, alCerrarSesion, onDisponibilidadChange }) {
 
   const alEvento = (tipo, datos = {}) => {
     const pedidoId = datos.orderId ?? datos.pedidoId
+
+    if (tipo === 'DELIVERY_CONTEXT') {
+      setClientes((anteriores) => ({
+        ...anteriores,
+        ...Object.fromEntries((Array.isArray(datos) ? datos : []).map((c) => [c.orderId, c.customerId])),
+      }))
+      return
+    }
+    if (datos.customerId != null && pedidoId != null) {
+      setClientes((anteriores) => ({ ...anteriores, [pedidoId]: datos.customerId }))
+    }
 
     if (tipo === 'OFFER_ORDER') {
       const recibidaEn = Date.now()
@@ -354,7 +372,7 @@ return (
           <div>
             <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-blue-100 ring-1 ring-white/15 backdrop-blur-sm">
               <span className={`h-2 w-2 rounded-full ${conectado ? 'animate-pulse bg-emerald-400' : 'bg-red-400'}`} />
-              {conectado ? 'En línea' : 'Sin conexión'} · Repartidor #{usuario.id}
+              {conectado ? 'En línea' : 'Sin conexión'} · Repartidor {nombres[usuario.id] ?? nombreCorto}
             </span>
             <h2 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">
               Hola, {nombreCorto}
@@ -521,6 +539,9 @@ return (
                           </span>
                         </div>
                         <p className="mt-2 text-sm leading-5 text-slate-800">{oferta.direccion || 'Sin dirección'}</p>
+                        {nombreCliente(oferta.pedidoId) && (
+                          <p className="mt-1 text-sm font-medium text-slate-600">Cliente: {nombreCliente(oferta.pedidoId)}</p>
+                        )}
                         {Number.isFinite(Number(oferta.deliveryLat)) && Number.isFinite(Number(oferta.deliveryLng)) && (
                           <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-slate-500">
                             <Icono ruta={RUTAS.pin} className="h-3.5 w-3.5" />
@@ -579,6 +600,9 @@ return (
                         </span>
                       </div>
                       <p className="mt-1 text-sm leading-5 text-slate-700">{entrega.direccion}</p>
+                      {nombreCliente(entrega.pedidoId) && (
+                        <p className="mt-1 text-sm font-medium text-slate-600">Entregar a: {nombreCliente(entrega.pedidoId)}</p>
+                      )}
 
                       <ol className="mt-4 grid grid-cols-3 gap-2" aria-label="Etapas de la entrega">
                         {PASOS_ENTREGA.map((paso, i) => (

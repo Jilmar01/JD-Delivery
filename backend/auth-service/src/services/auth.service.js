@@ -123,3 +123,24 @@ export const register = async ({ username, email, password, role } = {}) => {
     throw error;
   }
 };
+
+// Devuelve { [id]: username } para los ids pedidos (máx. 50). Solo expone el nombre de usuario.
+export const getUserNames = async (idsParam) => {
+  const ids = [
+    ...new Set(
+      String(idsParam ?? "")
+        .split(",")
+        .map((id) => Number(id.trim()))
+        .filter((id) => Number.isSafeInteger(id) && id > 0)
+    ),
+  ].slice(0, 50);
+
+  if (ids.length === 0) return {};
+
+  const users = await prisma.user.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, username: true },
+  });
+
+  return Object.fromEntries(users.map((user) => [String(user.id), user.username]));
+};

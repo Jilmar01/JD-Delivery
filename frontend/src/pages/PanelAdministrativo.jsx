@@ -9,6 +9,7 @@ import {
 import { obtenerEntregasPorPedidos } from '../services/entregasService'
 import { formatoDuracion } from '../utils/tiempo'
 import { etiquetaEstado } from '../utils/estados'
+import { useNombres } from '../hooks/useNombres'
 
 const ESTADOS = [
   'PENDIENTE',
@@ -319,6 +320,13 @@ function PanelAdministrativo({ usuario }) {
     filtro === 'TODOS'
       ? pedidos
       : pedidos.filter((pedido) => pedido.estado === filtro)
+  const nombresUsuarios = useNombres(
+    [
+      ...pedidos.map((p) => p.cliente),
+      ...Object.values(entregas).map((e) => (e?.status === 'loaded' ? e.data.courierId : null)),
+    ],
+    usuario.demo ? undefined : usuario.token
+  )
   const pedidosDeLaPagina = pedidosVisibles.slice(
     paginaActual * TAMANO_PAGINA,
     (paginaActual + 1) * TAMANO_PAGINA
@@ -498,7 +506,7 @@ function PanelAdministrativo({ usuario }) {
               ) : (
                 pedidosDeLaPagina.map((pedido) => {
                   const entrega = entregas[pedido.id]
-                  const nombreCliente = `Cliente ${pedido.cliente}`
+                  const nombreCliente = nombresUsuarios[pedido.cliente] ?? `Cliente ${pedido.cliente}`
                   const courierId = entrega?.status === 'loaded' ? entrega.data.courierId : null
 
                   return (
@@ -526,7 +534,7 @@ function PanelAdministrativo({ usuario }) {
                       </td>
                       <td className="whitespace-nowrap px-5 py-4">
                         {courierId
-                          ? `Repartidor ${courierId}`
+                          ? nombresUsuarios[courierId] ?? `Repartidor ${courierId}`
                           : 'Sin asignar'}
                       </td>
                       <td

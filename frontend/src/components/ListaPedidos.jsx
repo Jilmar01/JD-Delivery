@@ -16,6 +16,7 @@ const ESTILOS_ESTADO = {
 }
 
 function ListaPedidos({
+  nombreCliente,
   pedidos,
   titulo = 'Pedidos registrados',
   subtitulo = 'Consulta tus pedidos y revisa su estado actual.',
@@ -108,7 +109,7 @@ function ListaPedidos({
                     Cliente
                   </p>
                   <p className="mt-1.5 break-words text-sm font-medium text-slate-800">
-                    {pedido.cliente || 'No disponible'}
+                    {nombreCliente || pedido.cliente || 'No disponible'}
                   </p>
                 </div>
 

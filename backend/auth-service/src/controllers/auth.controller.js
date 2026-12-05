@@ -33,3 +33,13 @@ export const register = async (req, res) => {
     return handleError(res, error, "Error al registrar usuario");
   }
 };
+
+// GET /api/auth/users/names?ids=1,2,3
+export const getUserNames = async (req, res) => {
+  try {
+    const names = await authService.getUserNames(req.query.ids);
+    return successResponse(res, "Nombres consultados correctamente", names);
+  } catch (error) {
+    return handleError(res, error, "Error al consultar nombres de usuario");
+  }
+};

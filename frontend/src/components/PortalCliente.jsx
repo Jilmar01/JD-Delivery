@@ -4,6 +4,7 @@ import { io } from 'socket.io-client'
 import FormularioPedido from './FormularioPedido'
 import ListaPedidos from './ListaPedidos'
 import PedidoEnCurso from './PedidoEnCurso'
+import { useNombres } from '../hooks/useNombres'
 import ModalPago from './ModalPago'
 import { agregarTiemposDeEntrega } from '../services/entregasService'
 import { cancelarPedido, crearPedido, obtenerPedidosCliente } from '../services/pedidosService'
@@ -324,6 +325,11 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
   })
   const enProgreso = pedidosVisibles.filter((p) => p.estado !== 'DELIVERED' && p.estado !== 'CANCELLED')
   const historial = pedidosVisibles.filter((p) => p.estado === 'DELIVERED' || p.estado === 'CANCELLED')
+  const nombresRepartidor = useNombres(
+    [...Object.values(asignaciones).map((a) => a?.driverId), ...pedidosVisibles.map((p) => p.repartidorId)],
+    usuario.token
+  )
+  const nombreDeRepartidor = (id) => (id == null ? null : nombresRepartidor[id] ?? `#${id}`)
   const asignacionSeguimiento = seguimiento
     ? asignaciones[Number(seguimiento.id)]
     : null
@@ -483,6 +489,7 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
               ) : (
                 <ListaPedidos
                   pedidos={historial}
+                  nombreCliente={usuario.nombre}
                   titulo="Historial de pedidos"
                   subtitulo="Tus pedidos entregados y cancelados."
                   mensajeVacio="Aún no tienes pedidos finalizados."
@@ -524,6 +531,7 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
                 key={pedido.id}
                 pedido={pedido}
                 asignacion={asignaciones[Number(pedido.id)]}
+                nombreRepartidor={nombreDeRepartidor(asignaciones[Number(pedido.id)]?.driverId)}
                 ubicacionRepartidor={ubicacionesRepartidor[Number(pedido.id)]}
                 sinRepartidor={pedido.searchStatus === 'NO_DRIVERS_AVAILABLE'}
                 alVerBusqueda={setSeguimiento}
@@ -865,7 +873,7 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
                 role="status"
                 className="mt-5 rounded-xl bg-emerald-50 p-4 text-sm font-semibold text-emerald-900"
               >
-                El repartidor #{asignacionSeguimiento.driverId} aceptó tu pedido.
+                El repartidor {nombreDeRepartidor(asignacionSeguimiento.driverId)} aceptó tu pedido.
               </div>
             ) : seguimientoSinRepartidor ? (
               <div

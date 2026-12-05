@@ -18,6 +18,7 @@ const ESTADOS_CANCELABLES = ['PENDING', 'CONFIRMED', 'PREPARING', 'IN_TRANSIT']
 function PedidoEnCurso({
   pedido,
   asignacion,
+  nombreRepartidor,
   ubicacionRepartidor,
   sinRepartidor,
   alVerBusqueda,
@@ -82,7 +83,7 @@ function PedidoEnCurso({
             </p>
             <p className="mt-1 text-sm text-blue-50/80">
               {asignacion && estadoVisible === 'CONFIRMED'
-                ? `El repartidor #${asignacion.driverId} aceptó tu pedido.`
+                ? `El repartidor ${nombreRepartidor ?? `#${asignacion.driverId}`} aceptó tu pedido.`
                 : MENSAJES[estadoVisible]}
             </p>
           </div>

@@ -14,7 +14,8 @@ const EVENTOS = {
   REJECT_OFFER: 'REJECT_OFFER',
   ASSIGNMENT_CONFIRMED: 'ASSIGNMENT_CONFIRMED',
   ASSIGNMENT_FAILED: 'ASSIGNMENT_FAILED',
-  DELIVERY_STATUS_UPDATED: 'DELIVERY_STATUS_UPDATED'
+  DELIVERY_STATUS_UPDATED: 'DELIVERY_STATUS_UPDATED',
+  DELIVERY_CONTEXT: 'DELIVERY_CONTEXT'
 };
 
 export function useRepartidorSocket(token, manejadores = {}) {
@@ -152,7 +153,8 @@ export function useRepartidorSocket(token, manejadores = {}) {
       EVENTOS.OFFER_EXPIRED,
       EVENTOS.ASSIGNMENT_CONFIRMED,
       EVENTOS.ASSIGNMENT_FAILED,
-      EVENTOS.DELIVERY_STATUS_UPDATED
+      EVENTOS.DELIVERY_STATUS_UPDATED,
+      EVENTOS.DELIVERY_CONTEXT
     ].forEach((evento) => {
       socket.on(evento, (datos) => {
         manejadoresRef.current.alEvento?.(evento, datos);
