@@ -308,14 +308,30 @@ function PanelMonitoreo({ usuario }) {
                   )}
                 </div>
                 <dl className="mt-4 grid grid-cols-3 gap-2 text-xs">
-                  <div>
-                    <dt className="text-slate-500">Peticiones</dt>
-                    <dd className="mt-0.5 text-base font-bold tabular-nums">{datos?.requests ?? '—'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-slate-500">Resp. media</dt>
-                    <dd className="mt-0.5 text-base font-bold tabular-nums">{datos?.avgMs != null ? `${datos.avgMs} ms` : '—'}</dd>
-                  </div>
+                  {s.service === 'socket-service' ? (
+                    // El despacho habla TCP, no HTTP: se mide por pedidos y ofertas que maneja
+                    <>
+                      <div>
+                        <dt className="text-slate-500">Pedidos recibidos</dt>
+                        <dd className="mt-0.5 text-base font-bold tabular-nums">{datos?.eventos?.pedidosDespacho ?? '—'}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-500">Ofertas aceptadas</dt>
+                        <dd className="mt-0.5 text-base font-bold tabular-nums">{datos?.eventos?.ofertasAceptadas ?? '—'}</dd>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <dt className="text-slate-500">Peticiones</dt>
+                        <dd className="mt-0.5 text-base font-bold tabular-nums">{datos?.requests ?? '—'}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-500">Resp. media</dt>
+                        <dd className="mt-0.5 text-base font-bold tabular-nums">{datos?.avgMs != null ? `${datos.avgMs} ms` : '—'}</dd>
+                      </div>
+                    </>
+                  )}
                   <div>
                     <dt className="text-slate-500">Errores</dt>
                     <dd className={`mt-0.5 text-base font-bold tabular-nums ${datos?.error ? 'text-red-700' : ''}`}>

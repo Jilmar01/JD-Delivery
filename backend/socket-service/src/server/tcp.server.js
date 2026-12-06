@@ -39,6 +39,7 @@ export const createTcpServer = ({
     socket.on('error', (error) => {
       onError({
         type: 'SOCKET_ERROR',
+        code: error.code,
         message: error.message
       }, socket);
     });

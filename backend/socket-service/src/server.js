@@ -125,6 +125,12 @@ const tcpServer = createTcpServer({
   },
 
   onError: (error) => {
+    // ECONNRESET/EPIPE: el otro lado cerró la conexión de golpe (p. ej. se reinició el
+    // websocket-service). No es una falla de este servicio: el cliente se reconecta solo.
+    if (error.code === 'ECONNRESET' || error.code === 'EPIPE') {
+      logger.info('El cliente TCP cerró la conexión sin avisar (se reconecta solo)', error);
+      return;
+    }
     logger.error('Error en servidor TCP', error);
   },
 

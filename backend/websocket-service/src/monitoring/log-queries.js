@@ -4,6 +4,18 @@ const NIVELES = ['error', 'warn', 'info', 'http', 'debug'];
 const MAX_LIMITE = 500;
 const RETENCION_MIN = 24 * 60;
 
+// El servicio de despacho habla TCP (no HTTP): su actividad se mide con estos eventos.
+const EVENTOS = {
+  pedidosDespacho: 'Nuevo pedido recibido',
+  ofertasAceptadas: 'Oferta aceptada',
+  conexionesTcp: 'Nueva conexión TCP'
+};
+const nuevoResumen = (service) => ({
+  service, total: 0, error: 0, warn: 0, requests: 0, totalMs: 0, ultimoError: null,
+  niveles: { error: 0, warn: 0, info: 0, http: 0, debug: 0 },
+  eventos: { pedidosDespacho: 0, ofertasAceptadas: 0, conexionesTcp: 0 }
+});
+
 const minutosValidos = (valor, defecto) => {
   const n = Number(valor);
   return Number.isFinite(n) && n > 0 ? Math.min(n, 24 * 60) : defecto;
@@ -119,7 +131,7 @@ export const calcularEstadisticas = (entries, servicios, { minutes } = {}) => {
   }));
 
   const porServicio = new Map(
-    servicios.map((s) => [s, { service: s, total: 0, error: 0, warn: 0, requests: 0, totalMs: 0, ultimoError: null, niveles: { error: 0, warn: 0, info: 0, http: 0, debug: 0 } }])
+    servicios.map((s) => [s, nuevoResumen(s)])
   );
   const http = { '2xx': 0, '3xx': 0, '4xx': 0, '5xx': 0 };
   const totales = { error: 0, warn: 0, info: 0, http: 0, debug: 0 };
@@ -134,7 +146,7 @@ export const calcularEstadisticas = (entries, servicios, { minutes } = {}) => {
     if (e.level in totales) totales[e.level] += 1;
 
     if (!porServicio.has(e.service)) {
-      porServicio.set(e.service, { service: e.service, total: 0, error: 0, warn: 0, requests: 0, totalMs: 0, ultimoError: null, niveles: { error: 0, warn: 0, info: 0, http: 0, debug: 0 } });
+      porServicio.set(e.service, nuevoResumen(e.service));
     }
     const s = porServicio.get(e.service);
     s.total += 1;
@@ -144,6 +156,11 @@ export const calcularEstadisticas = (entries, servicios, { minutes } = {}) => {
       if (!s.ultimoError) s.ultimoError = { ts: e.ts, message: e.message.split('\n')[0] };
     }
     if (e.level === 'warn') s.warn += 1;
+    if (e.level === 'info') {
+      for (const [clave, texto] of Object.entries(EVENTOS)) {
+        if (e.message.startsWith(texto)) s.eventos[clave] += 1;
+      }
+    }
     if (e.http) {
       s.requests += 1;
       s.totalMs += e.http.ms;
