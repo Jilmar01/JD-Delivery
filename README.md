@@ -50,15 +50,26 @@ Los roles son `CUSTOMER`, `DELIVERY_PERSON` y `ADMIN`; todos los servicios REST 
 
 ### Opción A: Docker (todo con un comando)
 
-Requiere Docker Desktop encendido.
+Requiere Docker Desktop instalado.
 
-```bash
-docker compose up --build
+```powershell
+.\run-docker.ps1             # (o doble clic en run-docker.bat) enciende Docker, levanta todo y abre la app
+.\run-docker.ps1 -Logs       # logs de todos los contenedores en vivo
+.\run-docker.ps1 -Detener    # apaga los contenedores (los datos se conservan)
+.\run-docker.ps1 -Borrar     # apaga y borra la base de Docker (pide confirmación)
 ```
 
-Levanta PostgreSQL (las tablas se crean al arrancar cada servicio), los 6 microservicios y el frontend. Variables opcionales en un `.env` junto al compose: `POSTGRES_PASSWORD` y `JWT_SECRET`.
+Levanta su propio PostgreSQL (puerto 5434, no usa el local), los 6 microservicios y el frontend. Las tablas se crean al arrancar cada servicio y el order-service carga el catálogo de productos. La primera vez el script pide los datos del administrador (la base de Docker empieza vacía; clientes y repartidores se registran desde la app). No se puede usar a la vez que `run.ps1`: usan los mismos puertos.
+
+Sin el script: `docker compose up --build` y luego `docker compose exec auth-service npm run usuarios -- crear-admin admin admin@admin.com <contraseña>`. Variables opcionales en un `.env` junto al compose: `POSTGRES_PASSWORD` y `JWT_SECRET`.
 
 - Aplicación: http://localhost:5173
+
+## Pedidos y dinero
+
+- Los productos viven en la tabla `products` (order-service). El cliente manda solo `productId` y cantidad; el **precio sale de la base**, se guarda en `order_items` y se descuenta el **stock** (vuelve si el pedido se cancela).
+- Cada pedido guarda `subtotal` (productos), `deliveryFee` (envío, para el repartidor), `commission` (ganancia de J&D) y `total = subtotal + envío`. Se configuran con `DELIVERY_FEE` (por defecto 1.50) y `COMMISSION_RATE` (por defecto 0.15 = 15 % de los productos).
+- Pedidos antiguos (productos solo en las notas): `cd backend/order-service && npm run migrar-pedidos` los pasa a `order_items` y calcula su comisión. Se puede correr varias veces.
 
 ### Opción B: Windows sin Docker
 

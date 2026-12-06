@@ -28,7 +28,10 @@ export function useRepartidorSocket(token, manejadores = {}) {
 
   const [conectado, setConectado] = useState(false);
 
-  manejadoresRef.current = manejadores;
+  // Siempre los manejadores más recientes, sin reconectar el socket cuando cambian
+  useEffect(() => {
+    manejadoresRef.current = manejadores;
+  });
 
   const enviarUbicacion = useCallback((posicion, disponible) => {
     estadoRef.current = { posicion, disponible };

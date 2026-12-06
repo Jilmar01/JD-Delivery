@@ -44,10 +44,11 @@ function Encuadrar({ destino, repartidor, camino }) {
 }
 
 /**
- * Mapa que ve el cliente mientras espera: su dirección de entrega y la posición del
- * repartidor, que se actualiza cada ~10 s mientras la entrega está en curso.
+ * El único mapa que ve el cliente mientras su pedido está en progreso:
+ *  - buscando repartidor: su dirección de entrega y el aviso de búsqueda;
+ *  - con repartidor: además la posición del repartidor y el camino por calles.
  */
-function MapaSeguimiento({ destino, repartidor, direccion }) {
+function MapaSeguimiento({ destino, repartidor, direccion, buscando = false }) {
   // Camino real por calles desde el repartidor hasta la dirección de entrega
   const { ruta, camino, estado, reintentar } = useRuta(repartidor, destino)
 
@@ -77,11 +78,20 @@ function MapaSeguimiento({ destino, repartidor, direccion }) {
         )}
       </MapContainer>
 
-      <InfoRuta ruta={ruta} estado={estado} reintentar={reintentar} texto="Tu repartidor está a" />
+      {repartidor && <InfoRuta ruta={ruta} estado={estado} reintentar={reintentar} texto="Tu repartidor está a" />}
 
       {!repartidor && (
-        <p className="absolute inset-x-3 bottom-3 z-[1000] rounded-xl bg-white/95 px-3 py-2 text-center text-xs font-semibold text-slate-600 shadow">
-          Esperando la ubicación del repartidor…
+        <p
+          role="status"
+          className="absolute inset-x-3 bottom-3 z-[1000] flex items-center justify-center gap-2 rounded-xl bg-white/95 px-3 py-2 text-center text-xs font-semibold text-slate-700 shadow"
+        >
+          {buscando && (
+            <span
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-blue-200 border-t-blue-700"
+            />
+          )}
+          {buscando ? 'Buscando un repartidor cercano para tu pedido…' : 'Esperando la ubicación del repartidor…'}
         </p>
       )}
     </div>

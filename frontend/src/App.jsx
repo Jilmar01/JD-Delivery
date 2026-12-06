@@ -32,6 +32,14 @@ function rutaPorRol(rol) {
   return '/login'
 }
 
+function seccionInicial(rol) {
+  if (rol === 'ADMIN') return 'pedidos-admin'
+  if (rol === 'REPARTIDOR') return 'panel'
+  return 'inicio'
+}
+
+const RUTAS_CONOCIDAS = ['/login', '/customer', '/client', '/delivery', '/admin']
+
 function normalizarRuta(ruta) {
   const limpia = ruta.replace(/\/+$/, '') || '/'
   return limpia === '/client' ? '/customer' : limpia
@@ -97,7 +105,13 @@ function App() {
   )
   const [mensajeSesion, setMensajeSesion] = useState('')
   const [ruta, setRuta] = useState(() => normalizarRuta(window.location.pathname))
-  const [seccionHeader, setSeccionHeader] = useState('')
+  const [seccionHeader, setSeccionHeader] = useState(() => seccionInicial(usuario?.rol))
+  // Al cambiar de rol (otro inicio de sesión) se vuelve a la sección inicial de ese rol
+  const [rolAnterior, setRolAnterior] = useState(usuario?.rol)
+  if (rolAnterior !== usuario?.rol) {
+    setRolAnterior(usuario?.rol)
+    setSeccionHeader(seccionInicial(usuario?.rol))
+  }
   const [disponibilidadRepartidor, setDisponibilidadRepartidor] = useState(undefined)
 
   const navegar = useCallback((destino, reemplazar = false) => {
@@ -107,16 +121,6 @@ function App() {
     }
     setRuta(destino)
   }, [])
-
-  useEffect(() => {
-    setSeccionHeader(
-      usuario?.rol === 'ADMIN'
-        ? 'pedidos-admin'
-        : usuario?.rol === 'REPARTIDOR'
-          ? 'panel'
-          : 'inicio'
-    )
-  }, [usuario?.rol])
 
   const navegarDesdeHeader = useCallback((seccion, destino) => {
     setSeccionHeader(seccion)
@@ -163,13 +167,16 @@ function App() {
     }
   }, [usuario])
 
+  // La ruta que corresponde a la sesión: si la URL no coincide, se muestra la correcta
+  // y solo se corrige la barra de direcciones (sin un render extra).
+  const esperada = usuario ? rutaPorRol(usuario.rol) : '/login'
+  const rutaActual = RUTAS_CONOCIDAS.includes(ruta) && normalizarRuta(ruta) === esperada ? ruta : esperada
+
   useEffect(() => {
-    const esperada = usuario ? rutaPorRol(usuario.rol) : '/login'
-    const conocidas = ['/login', '/customer', '/client', '/delivery', '/admin']
-    if (!conocidas.includes(ruta) || normalizarRuta(ruta) !== esperada) {
-      navegar(esperada, true)
+    if (window.location.pathname !== rutaActual) {
+      window.history.replaceState({}, '', rutaActual)
     }
-  }, [usuario, ruta, navegar])
+  }, [rutaActual])
 
   const alCerrarSesionPorExpiracion = useCallback((mensaje) => {
     setMensajeSesion(
@@ -180,7 +187,7 @@ function App() {
     navegar('/login', true)
   }, [navegar])
 
-  if (!usuario || ruta === '/login') {
+  if (!usuario || rutaActual === '/login') {
     return (
       <Login
         avisoSesion={mensajeSesion}

@@ -107,3 +107,24 @@ export function productosDeNotas(notas) {
     }))
     .filter((producto) => producto.comida)
 }
+
+/**
+ * Productos de un pedido con la foto del catálogo: [{ comida, cantidad, subtotal }].
+ * Usa los productos guardados (order_items); si el pedido no los tiene, los lee de las notas.
+ */
+export function productosDelPedido(pedido) {
+  if (pedido?.productos?.length) {
+    return pedido.productos.map((p) => ({
+      comida: COMIDAS_DEMO.find((c) => c.nombre.toLowerCase() === p.nombre.toLowerCase()) ?? {
+        idLocal: `producto-${p.productId}`,
+        nombre: p.nombre,
+        precioDemo: p.precio,
+        imagen: null,
+        alt: '',
+      },
+      cantidad: p.cantidad,
+      subtotal: p.subtotal,
+    }))
+  }
+  return productosDeNotas(pedido?.descripcion).map((p) => ({ ...p, subtotal: p.comida.precioDemo * p.cantidad }))
+}

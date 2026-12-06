@@ -9,7 +9,16 @@ import ModalPago from './ModalPago'
 import { agregarTiemposDeEntrega } from '../services/entregasService'
 import { cancelarPedido, crearPedido, obtenerPedidosCliente } from '../services/pedidosService'
 import { CATEGORIAS, COMIDAS_DEMO, formatoMoneda } from '../utils/catalogo'
+import { useCatalogo } from '../hooks/useCatalogo'
 import pizza from '../assets/images/pizza.jpg'
+
+// Secciones del encabezado: a qué pestaña pertenecen y a qué parte de la página se desplaza
+const DESTINOS_SECCION = {
+  inicio: { pestana: 'inicio', id: 'portal-inicio' },
+  pedidos: { pestana: 'inicio', id: 'mis-pedidos' },
+  historial: { pestana: 'historial', id: 'historial' },
+  ubicacion: { pestana: 'inicio', id: 'crear-pedido' },
+}
 
 function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSectionChange }) {
   const [pedidos, setPedidos] = useState([])
@@ -17,7 +26,6 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
   const [direccion, setDireccion] = useState('')
   const [ubicacion, setUbicacion] = useState(null)
   const [enviando, setEnviando] = useState(false)
-  const [seguimiento, setSeguimiento] = useState(null)
   const [asignaciones, setAsignaciones] = useState({})
   // Última ubicación recibida del repartidor de cada pedido: { [orderId]: { lat, lng } }
   const [ubicacionesRepartidor, setUbicacionesRepartidor] = useState({})
@@ -26,26 +34,27 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
-  const [pestana, setPestana] = useState('inicio')
+  const [pestana, setPestana] = useState(() => DESTINOS_SECCION[headerSection]?.pestana ?? 'inicio')
   const [categoriaActiva, setCategoriaActiva] = useState('todas')
   const [pagoAbierto, setPagoAbierto] = useState(false)
   const [errorPago, setErrorPago] = useState('')
-  const [reintentandoSeguimiento, setReintentandoSeguimiento] = useState(false)
-  const [errorReintentoSeguimiento, setErrorReintentoSeguimiento] = useState('')
+  // Con un pedido en progreso el formulario (y su mapa) se pliega: un solo mapa en pantalla
+  const [formularioAbierto, setFormularioAbierto] = useState(false)
   const customerId = String(usuario.id ?? '')
   const sinSesion = !usuario.token || !customerId
 
+  // Al elegir una sección en el encabezado: se cambia de pestaña (durante el render)
+  // y luego se desplaza hasta la sección (efecto)
+  const [seccionAnterior, setSeccionAnterior] = useState(headerSection)
+  if (seccionAnterior !== headerSection) {
+    setSeccionAnterior(headerSection)
+    if (DESTINOS_SECCION[headerSection]) setPestana(DESTINOS_SECCION[headerSection].pestana)
+  }
+
   useEffect(() => {
-    const destinos = {
-      inicio: { pestana: 'inicio', id: 'portal-inicio' },
-      pedidos: { pestana: 'inicio', id: 'mis-pedidos' },
-      historial: { pestana: 'historial', id: 'historial' },
-      ubicacion: { pestana: 'inicio', id: 'crear-pedido' },
-    }
-    const destino = destinos[headerSection]
+    const destino = DESTINOS_SECCION[headerSection]
     if (!destino) return undefined
 
-    setPestana(destino.pestana)
     const frame = window.requestAnimationFrame(() => {
       document.getElementById(destino.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
@@ -68,17 +77,24 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
     })
   }
 
-  const productosSeleccionados = COMIDAS_DEMO
+  // Catálogo real: ids, precios y stock de la tabla products + costo de envío
+  const catalogo = useCatalogo(usuario.token)
+  const comidas = catalogo.comidas
+
+  const productosSeleccionados = comidas
     .map((comida) => ({
       ...comida,
       cantidad: cantidadesCarrito[comida.idLocal] || 0,
     }))
     .filter((comida) => comida.cantidad > 0)
-  const totalCarritoCentavos = productosSeleccionados.reduce(
+  const subtotalCarritoCentavos = productosSeleccionados.reduce(
     (total, comida) =>
       total + Math.round(comida.precioDemo * 100) * comida.cantidad,
     0
   )
+  // Total a pagar = productos + envío (el envío es para el repartidor)
+  const envioCentavos = productosSeleccionados.length > 0 ? catalogo.envioCentavos : 0
+  const totalCarritoCentavos = subtotalCarritoCentavos + envioCentavos
 
   // Refresca los pedidos cada 5 s para ver cuándo lo asignan y lo entregan
   useEffect(() => {
@@ -148,12 +164,6 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
 
         return { ...actuales, [orderId]: update }
       })
-
-      if (update?.status === 'CANCELLED') {
-        setSeguimiento((actual) =>
-          Number(actual?.id) === orderId ? null : actual
-        )
-      }
 
       acknowledge?.({ success: true })
     })
@@ -248,6 +258,11 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
     setError('')
     setErrorPago('')
 
+    if (!catalogo.listo) {
+      setError(catalogo.error || 'Estamos cargando el catálogo, intenta de nuevo en un momento.')
+      return
+    }
+
     if (!ubicacion || !direccion.trim() || direccion.startsWith('Buscando')) {
       setError('Elige el punto de entrega en el mapa y espera a que se complete la dirección.')
       return
@@ -272,13 +287,19 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
           lat: ubicacion.lat,
           lng: ubicacion.lng,
           total: totalCarritoCentavos / 100,
-          notas: productosSeleccionados
-            .map((comida) => `${comida.nombre} x${comida.cantidad}`)
-            .join(', '),
+          productos: productosSeleccionados.map((comida) => ({
+            productId: comida.productId,
+            cantidad: comida.cantidad,
+          })),
         },
         usuario.token
       )
-      setSeguimiento(pedido)
+      // El pedido aparece de inmediato en "Tu pedido en progreso", con su mapa de búsqueda
+      setPedidos((actuales) => [pedido, ...actuales.filter((p) => Number(p.id) !== Number(pedido.id))])
+      setFormularioAbierto(false)
+      window.requestAnimationFrame(() => {
+        document.getElementById('mis-pedidos')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      })
       setCantidadesCarrito({})
       setDireccion('')
       setUbicacion(null)
@@ -294,8 +315,8 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
 
   const productosVisibles =
     categoriaActiva === 'todas'
-      ? COMIDAS_DEMO
-      : COMIDAS_DEMO.filter((comida) => comida.categoria === categoriaActiva)
+      ? comidas
+      : comidas.filter((comida) => comida.categoria === categoriaActiva)
   const categoriaElegida = CATEGORIAS.find((c) => c.id === categoriaActiva)
 
   const pedidosVisibles = pedidos.map((pedido) => {
@@ -330,20 +351,6 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
     usuario.token
   )
   const nombreDeRepartidor = (id) => (id == null ? null : nombresRepartidor[id] ?? `#${id}`)
-  const asignacionSeguimiento = seguimiento
-    ? asignaciones[Number(seguimiento.id)]
-    : null
-  const seguimientoSinRepartidor = Boolean(
-    seguimiento &&
-    !asignacionSeguimiento &&
-    estadosEntrega[Number(seguimiento.id)]?.searchStatus === 'NO_DRIVERS_AVAILABLE'
-  )
-  const seguimientoOfertaExpirada = Boolean(
-    seguimiento &&
-    !asignacionSeguimiento &&
-    estadosEntrega[Number(seguimiento.id)]?.searchStatus === 'OFFER_EXPIRED'
-  )
-
   async function cancelarDesdeTarjeta(pedido) {
     try {
       await cancelarPedido(pedido.id, usuario.token)
@@ -378,29 +385,6 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
         resolve()
       })
     })
-  }
-
-  async function reintentarDesdeSeguimiento() {
-    setReintentandoSeguimiento(true)
-    setErrorReintentoSeguimiento('')
-    try {
-      await buscarRepartidorDeNuevo(seguimiento)
-    } catch (error) {
-      setErrorReintentoSeguimiento(error.message || 'No se pudo reiniciar la bÃºsqueda.')
-    } finally {
-      setReintentandoSeguimiento(false)
-    }
-  }
-
-  async function cancelarDesdeSeguimiento() {
-    setErrorReintentoSeguimiento('')
-    try {
-      await cancelarPedido(seguimiento.id, usuario.token)
-      setSeguimiento(null)
-      setVersion((v) => v + 1)
-    } catch (error) {
-      setErrorReintentoSeguimiento(error.message || 'No se pudo cancelar el pedido.')
-    }
   }
 
   const nombreCorto = usuario.nombre?.trim().split(/\s+/)[0] || 'cliente'
@@ -534,7 +518,6 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
                 nombreRepartidor={nombreDeRepartidor(asignaciones[Number(pedido.id)]?.driverId)}
                 ubicacionRepartidor={ubicacionesRepartidor[Number(pedido.id)]}
                 sinRepartidor={pedido.searchStatus === 'NO_DRIVERS_AVAILABLE'}
-                alVerBusqueda={setSeguimiento}
                 alBuscarRepartidor={buscarRepartidorDeNuevo}
                 alCancelar={cancelarDesdeTarjeta}
               />
@@ -632,8 +615,8 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
                 {productosVisibles.length} productos · agrega los que quieras a tu pedido
               </p>
             </div>
-            <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800">
-              Precios de muestra
+            <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800">
+              Envío {formatoMoneda.format(catalogo.envioCentavos / 100)}
             </span>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
@@ -673,8 +656,9 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
                     <button
                       type="button"
                       onClick={() => cambiarCantidad(comida, 1)}
+                      disabled={(cantidadesCarrito[comida.idLocal] || 0) >= (comida.stock ?? Infinity)}
                       aria-label={`Aumentar cantidad de ${comida.nombre}`}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-700 text-lg font-semibold text-white transition hover:bg-blue-800"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-700 text-lg font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       +
                     </button>
@@ -691,14 +675,30 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900">Tu carrito</h3>
-                <p className="mt-1 text-xs leading-5 text-amber-700">
-                  Productos y precios de muestra: el catálogo real aún no está conectado.
-                  Se envía el total del carrito con tu pedido.
-                </p>
+                {catalogo.error ? (
+                  <p className="mt-1 text-xs leading-5 text-red-700">
+                    No se pudo cargar el catálogo: {catalogo.error}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-xs leading-5 text-slate-500">
+                    Precios del catálogo. El envío se suma al total y es para tu repartidor.
+                  </p>
+                )}
               </div>
-              <p className="text-lg font-bold text-slate-950">
-                Total: {formatoMoneda.format(totalCarritoCentavos / 100)}
-              </p>
+              <dl className="min-w-44 space-y-0.5 text-sm">
+                <div className="flex justify-between gap-6 text-slate-600">
+                  <dt>Productos</dt>
+                  <dd className="tabular-nums">{formatoMoneda.format(subtotalCarritoCentavos / 100)}</dd>
+                </div>
+                <div className="flex justify-between gap-6 text-slate-600">
+                  <dt>Envío</dt>
+                  <dd className="tabular-nums">{formatoMoneda.format(envioCentavos / 100)}</dd>
+                </div>
+                <div className="flex justify-between gap-6 text-lg font-bold text-slate-950">
+                  <dt>Total</dt>
+                  <dd className="tabular-nums">{formatoMoneda.format(totalCarritoCentavos / 100)}</dd>
+                </div>
+              </dl>
             </div>
             {productosSeleccionados.length === 0 ? (
               <p className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-center text-sm text-slate-600">
@@ -808,16 +808,31 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
             </p>
           </div>
 
-          <div className="p-5 sm:p-7">
-            <FormularioPedido
-              direccion={direccion}
-              setDireccion={setDireccion}
-              ubicacion={ubicacion}
-              setUbicacion={setUbicacion}
-              totalCentavos={totalCarritoCentavos}
-              alContinuar={abrirPago}
-            />
-          </div>
+          {enProgreso.length > 0 && !formularioAbierto ? (
+            <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7">
+              <p className="text-sm leading-5 text-slate-600">
+                Ya tienes un pedido en progreso; síguelo en el mapa de arriba.
+              </p>
+              <button
+                type="button"
+                onClick={() => setFormularioAbierto(true)}
+                className="shrink-0 rounded-xl border border-blue-200 bg-white px-4 py-2.5 text-sm font-semibold text-blue-800 shadow-sm transition hover:bg-blue-50 focus:outline-none focus:ring-4 focus:ring-blue-600/15"
+              >
+                Hacer otro pedido
+              </button>
+            </div>
+          ) : (
+            <div className="p-5 sm:p-7">
+              <FormularioPedido
+                direccion={direccion}
+                setDireccion={setDireccion}
+                ubicacion={ubicacion}
+                setUbicacion={setUbicacion}
+                totalCentavos={totalCarritoCentavos}
+                alContinuar={abrirPago}
+              />
+            </div>
+          )}
         </section>
 
         {error && (
@@ -836,6 +851,8 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
       {pagoAbierto && (
         <ModalPago
           productos={productosSeleccionados}
+          subtotalCentavos={subtotalCarritoCentavos}
+          envioCentavos={envioCentavos}
           totalCentavos={totalCarritoCentavos}
           direccion={direccion}
           enviando={enviando}
@@ -845,100 +862,6 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
         />
       )}
 
-      {seguimiento && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="busqueda-repartidor-titulo"
-          className="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-950/50 p-4"
-        >
-          <section className="w-full max-w-md rounded-3xl bg-white p-6 text-center shadow-2xl sm:p-8">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">
-              Pedido #{seguimiento.id}
-            </p>
-            <h2
-              id="busqueda-repartidor-titulo"
-              className="mt-2 text-xl font-bold tracking-tight text-slate-950"
-            >
-              {asignacionSeguimiento
-                ? '¡Repartidor asignado!'
-                : seguimientoSinRepartidor
-                  ? 'No encontramos repartidor'
-                  : seguimientoOfertaExpirada
-                    ? 'Una oferta venció'
-                  : 'Buscando repartidor'}
-            </h2>
-            {asignacionSeguimiento ? (
-              <div
-                role="status"
-                className="mt-5 rounded-xl bg-emerald-50 p-4 text-sm font-semibold text-emerald-900"
-              >
-                El repartidor {nombreDeRepartidor(asignacionSeguimiento.driverId)} aceptó tu pedido.
-              </div>
-            ) : seguimientoSinRepartidor ? (
-              <div
-                role="status"
-                className="mt-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-900"
-              >
-                No encontramos un repartidor que acepte tu pedido. Puedes volver a
-                buscar o cancelar el pedido.
-              </div>
-            ) : seguimientoOfertaExpirada ? (
-              <div
-                role="status"
-                className="mt-5 rounded-xl bg-blue-50 p-4 text-sm text-blue-900"
-              >
-                Una oferta venció. Seguimos buscando otro repartidor; si se agotan
-                las ofertas, aquí podrás buscar de nuevo o cancelar.
-              </div>
-            ) : (
-              <div
-                role="status"
-                className="mt-5 flex items-center justify-center gap-3 rounded-xl bg-blue-50 p-4 text-sm text-blue-900"
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-blue-300 border-t-blue-700"
-                />
-                <span>Estamos buscando un repartidor cercano para tu pedido.</span>
-              </div>
-            )}
-            {seguimientoSinRepartidor && (
-              <>
-                <div className="mt-5 grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={reintentarDesdeSeguimiento}
-                    disabled={reintentandoSeguimiento}
-                    className="rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-wait disabled:opacity-60"
-                  >
-                    {reintentandoSeguimiento ? 'Buscando…' : 'Buscar de nuevo'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={cancelarDesdeSeguimiento}
-                    className="rounded-xl border border-red-200 px-4 py-3 text-sm font-semibold text-red-700 transition hover:bg-red-50"
-                  >
-                    Cancelar pedido
-                  </button>
-                </div>
-                {errorReintentoSeguimiento && (
-                  <p role="alert" className="mt-3 text-sm text-red-700">
-                    {errorReintentoSeguimiento}
-                  </p>
-                )}
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => setSeguimiento(null)}
-              className="mt-5 w-full rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-4 focus:ring-slate-300/40"
-            >
-              Cerrar
-            </button>
-          </section>
-        </div>
-      )}
     </main>
   )
 }

@@ -21,7 +21,6 @@ function PedidoEnCurso({
   nombreRepartidor,
   ubicacionRepartidor,
   sinRepartidor,
-  alVerBusqueda,
   alBuscarRepartidor,
   alCancelar,
 }) {
@@ -38,8 +37,8 @@ function PedidoEnCurso({
   const enCurso = Boolean(asignadoEn) && estadoVisible !== 'DELIVERED'
   const indiceActual = ESTADOS_PROGRESO_PEDIDO.indexOf(estadoVisible)
   const pendiente = estadoVisible === 'PENDING'
-  // El mapa aparece cuando ya hay repartidor asignado y el pedido sigue en camino
-  const mostrarMapa = ['CONFIRMED', 'PREPARING', 'IN_TRANSIT'].includes(estadoVisible) &&
+  // Un solo mapa durante todo el pedido: desde que se busca repartidor hasta que llega
+  const mostrarMapa = ['PENDING', 'CONFIRMED', 'PREPARING', 'IN_TRANSIT'].includes(estadoVisible) &&
     Number.isFinite(Number(pedido.lat)) && Number.isFinite(Number(pedido.lng))
   // El cliente puede cancelar mientras el pedido siga en progreso: si el repartidor ya lo aceptó
   // y no llega, es la salida para no quedar esperando indefinidamente
@@ -97,7 +96,7 @@ function PedidoEnCurso({
       </div>
 
       <div className="space-y-5 p-5 sm:p-7">
-        <ProductosPedido notas={pedido.descripcion} grande />
+        <ProductosPedido pedido={pedido} grande />
 
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -113,8 +112,9 @@ function PedidoEnCurso({
             </p>
             <MapaSeguimiento
               destino={{ lat: Number(pedido.lat), lng: Number(pedido.lng) }}
-              repartidor={ubicacionRepartidor ?? null}
+              repartidor={pendiente ? null : ubicacionRepartidor ?? null}
               direccion={pedido.direccion}
+              buscando={pendiente && !sinRepartidor}
             />
           </div>
         )}
@@ -138,7 +138,7 @@ function PedidoEnCurso({
         {!sinRepartidor && pedido.searchStatus === 'OFFER_EXPIRED' && pendiente && (
           <div role="status" className="rounded-2xl border border-blue-200 bg-blue-50 p-4">
             <p className="text-sm font-semibold text-blue-900">
-              Una oferta venciÃ³. Seguimos buscando otro repartidor.
+              Una oferta venció. Seguimos buscando otro repartidor.
             </p>
           </div>
         )}
@@ -175,19 +175,13 @@ function PedidoEnCurso({
 
         {cancelable && (
           <div className="flex flex-col gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
-            {pendiente ? (sinRepartidor ? (
+            {pendiente ? (
               <p className="text-sm text-slate-600">
-                Puedes volver a buscar repartidor o cancelar el pedido.
+                {sinRepartidor
+                  ? 'Puedes volver a buscar repartidor o cancelar el pedido.'
+                  : 'Te avisaremos aquí mismo cuando un repartidor acepte tu pedido.'}
               </p>
             ) : (
-              <button
-                type="button"
-                onClick={() => alVerBusqueda(pedido)}
-                className="rounded-xl bg-blue-700 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-600/20"
-              >
-                Ver búsqueda de repartidor
-              </button>
-            )) : (
               <p className="text-sm text-slate-600">¿No te ha llegado tu pedido? Puedes cancelarlo.</p>
             )}
 

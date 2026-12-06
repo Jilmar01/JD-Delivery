@@ -44,6 +44,10 @@ CREATE TABLE "orders" (
     "customerId" TEXT NOT NULL,
     "deliveryAddress" TEXT NOT NULL,
     "notes" TEXT,
+    -- total = subtotal (productos) + deliveryFee (envío, para el repartidor); commission = ganancia de J&D
+    "subtotal" DECIMAL(10,2) NOT NULL DEFAULT 0,
+    "deliveryFee" DECIMAL(10,2) NOT NULL DEFAULT 0,
+    "commission" DECIMAL(10,2) NOT NULL DEFAULT 0,
     "total" DECIMAL(10,2) NOT NULL,
     "status" "OrderStatus" NOT NULL DEFAULT 'PENDING',
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -69,6 +73,7 @@ CREATE TABLE "order_items" (
 CREATE TABLE "products" (
     "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
+    "category" TEXT,
     "description" TEXT,
     "price" DECIMAL(10,2) NOT NULL,
     "stock" INTEGER NOT NULL DEFAULT 0,
@@ -78,6 +83,9 @@ CREATE TABLE "products" (
 
     CONSTRAINT "products_pkey" PRIMARY KEY ("id")
 );
+
+-- El nombre identifica al producto (el order-service carga el catálogo inicial por nombre)
+CREATE UNIQUE INDEX "products_name_key" ON "products"("name");
 
 ALTER TABLE "order_items" ADD CONSTRAINT "order_items_orderId_fkey"
     FOREIGN KEY ("orderId") REFERENCES "orders"("id") ON DELETE CASCADE ON UPDATE CASCADE;

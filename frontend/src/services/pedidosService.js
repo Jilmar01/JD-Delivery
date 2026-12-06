@@ -68,6 +68,17 @@ function normalizarPedido(pedido) {
       ? new Date(pedido.createdAt).toLocaleDateString('es-EC')
       : '',
     total: Number(pedido.total),
+    // Dinero: total = subtotal (productos) + envio; comision es la ganancia de J&D
+    subtotal: Number(pedido.subtotal ?? pedido.total),
+    envio: Number(pedido.deliveryFee ?? 0),
+    comision: Number(pedido.commission ?? 0),
+    productos: (pedido.items ?? []).map((item) => ({
+      productId: item.productId,
+      nombre: item.productName,
+      cantidad: Number(item.quantity),
+      precio: Number(item.unitPrice),
+      subtotal: Number(item.subtotal),
+    })),
     lat:
       pedido.deliveryLat === null || pedido.deliveryLat === undefined
         ? null
@@ -98,9 +109,10 @@ export async function obtenerPedido(id, token) {
 }
 
 /**
- * datosPedido: { customerId, direccion, lat, lng, total, notas }
- * lat/lng son el punto de entrega elegido en el mapa. Al crearlo, order-service
- * lo ofrece por TCP a los repartidores más cercanos.
+ * datosPedido: { customerId, direccion, lat, lng, total, productos: [{ productId, cantidad }], notas? }
+ * lat/lng son el punto de entrega elegido en el mapa. Los productos se guardan en order_items;
+ * el order-service toma los precios de la base y comprueba que el total coincida.
+ * Al crearlo, lo ofrece por TCP a los repartidores más cercanos.
  */
 export async function crearPedido(datosPedido, token) {
   const { data, oferta } = await solicitar(PEDIDOS_API_URL, {
@@ -111,6 +123,7 @@ export async function crearPedido(datosPedido, token) {
       deliveryAddress: datosPedido.direccion,
       notes: datosPedido.notas || '',
       total: datosPedido.total,
+      items: (datosPedido.productos ?? []).map((p) => ({ productId: p.productId, quantity: p.cantidad })),
       deliveryLat: datosPedido.lat,
       deliveryLng: datosPedido.lng,
     },
@@ -306,3 +319,23 @@ export function normalizarEventoPedido(pedido) {
 }
 
 export { API_URL, WS_URL }
+
+/** Productos de la tabla products (catálogo público). */
+export async function obtenerProductos() {
+  const { data } = await solicitar(`${API_URL}/api/products?active=true`)
+  if (!Array.isArray(data)) throw new Error('El servicio de pedidos devolvió productos con formato inválido.')
+  return data
+}
+
+/** Envío de cada pedido (lo que gana el repartidor): { [pedidoId]: monto } */
+export async function obtenerEnvios(ids, token) {
+  if (ids.length === 0) return {}
+  const { data } = await solicitar(`${PEDIDOS_API_URL}/envios?ids=${ids.join(',')}`, { token })
+  return Object.fromEntries((data ?? []).map((p) => [p.id, Number(p.deliveryFee) || 0]))
+}
+
+/** Costo de envío y comisión vigentes: { costoEnvio, comision } */
+export async function obtenerTarifas(token) {
+  const { data } = await solicitar(`${PEDIDOS_API_URL}/tarifas`, { token })
+  return data
+}

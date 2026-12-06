@@ -5,6 +5,8 @@ import { formatoDuracion } from '../utils/tiempo'
 import { useRepartidorSocket } from '../hooks/useRepartidorSocket';
 import { mensajeAmigable } from '../utils/errores'
 import { obtenerMisEntregas } from '../services/entregasService'
+import { obtenerEnvios, obtenerTarifas } from '../services/pedidosService'
+import { formatoMoneda } from '../utils/catalogo'
 import { useNombres } from '../hooks/useNombres'
 import { useEntregaEnRuta } from '../hooks/useEntregaEnRuta'
 
@@ -46,6 +48,7 @@ const RUTAS = {
   check: 'm5 12 4.5 4.5L19 7',
   senal: 'M5 12.5a10 10 0 0 1 14 0M8 15.5a6 6 0 0 1 8 0M12 19h.01',
   pin: 'M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11Zm0-8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
+  dinero: 'M12 3v18M16.5 7.5C16 6 14.3 5 12 5 9.5 5 7.5 6.3 7.5 8.3c0 4.4 9 2.6 9 7 0 2-2 3.4-4.5 3.4-2.4 0-4.2-1.1-4.7-2.8',
 }
 
 function PanelRepartidor({ usuario, alCerrarSesion, onDisponibilidadChange }) {
@@ -53,6 +56,9 @@ function PanelRepartidor({ usuario, alCerrarSesion, onDisponibilidadChange }) {
   const [disponible, setDisponible] = useState(true)
   const [ofertas, setOfertas] = useState([])
   const [entregas, setEntregas] = useState([])
+  // Lo que gana el repartidor: envío de cada pedido y envío vigente (para las ofertas)
+  const [envios, setEnvios] = useState({})
+  const [tarifaEnvio, setTarifaEnvio] = useState(null)
   const [aviso, setAviso] = useState('')
   const [clientes, setClientes] = useState({})
   const nombres = useNombres(Object.values(clientes).concat(usuario.id), usuario.token)
@@ -71,7 +77,6 @@ function PanelRepartidor({ usuario, alCerrarSesion, onDisponibilidadChange }) {
   const ofertasRef = useRef([])
 
 
-  const repartidorId = Number(usuario.id)
   const tienePosicion = posicion !== null
 
   useEffect(() => {
@@ -158,6 +163,41 @@ function PanelRepartidor({ usuario, alCerrarSesion, onDisponibilidadChange }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     sincronizarEntregas()
   }, [sincronizarEntregas])
+
+  useEffect(() => {
+    if (usuario.modoDemostracion || !usuario.token) return undefined
+    let cancelado = false
+    obtenerTarifas(usuario.token)
+      .then((tarifas) => {
+        if (!cancelado) setTarifaEnvio(tarifas.costoEnvio)
+      })
+      .catch(() => {
+        // Sin tarifas la oferta simplemente no muestra cuánto gana
+      })
+    return () => {
+      cancelado = true
+    }
+  }, [usuario.token, usuario.modoDemostracion])
+
+  // Envío de las entregas que aún no lo tienen (una consulta por grupo de pedidos nuevos)
+  const idsSinEnvio = entregas
+    .map((entrega) => entrega.pedidoId)
+    .filter((id) => id != null && envios[id] === undefined)
+    .join(',')
+  useEffect(() => {
+    if (!idsSinEnvio || usuario.modoDemostracion || !usuario.token) return undefined
+    let cancelado = false
+    const ids = idsSinEnvio.split(',')
+    obtenerEnvios(ids, usuario.token)
+      .then((nuevos) => {
+        // Los que no vengan (pedido borrado) quedan en 0 para no volver a pedirlos
+        if (!cancelado) setEnvios((anteriores) => ({ ...Object.fromEntries(ids.map((id) => [id, 0])), ...anteriores, ...nuevos }))
+      })
+      .catch(() => {})
+    return () => {
+      cancelado = true
+    }
+  }, [idsSinEnvio, usuario.token, usuario.modoDemostracion])
 
   // Cuenta regresiva de las ofertas
   useEffect(() => {
@@ -270,9 +310,10 @@ function PanelRepartidor({ usuario, alCerrarSesion, onDisponibilidadChange }) {
   const { conectado, enviarUbicacion, actualizarEstadoEntrega } = conexion
 
   useEffect(() => {
-    if (!conectado || !posicion) return
+    // Solo al conectarse o al tener posición por primera vez; los movimientos se envían en moverA
+    if (!conectado || !posicionRef.current) return
 
-    enviarUbicacion(posicion, disponibleRef.current)
+    enviarUbicacion(posicionRef.current, disponibleRef.current)
   }, [conectado, tienePosicion, enviarUbicacion])
 
   useEffect(() => {
@@ -362,7 +403,14 @@ async function avanzar(entrega, nuevoEstado) {
 const activas = entregas.filter((e) => !['DELIVERED', 'CANCELLED'].includes(e.estado))
 // Ruta y recorrido de la entrega en curso: "Iniciar entrega" pone la moto en marcha
 const recorrido = useEntregaEnRuta({ posicion, entregas: activas, alMover: moverA, alAvanzar: avanzar })
-const entregadas = entregas.filter((e) => e.estado === 'DELIVERED').length
+const esHoy = (ms) => Boolean(ms) && new Date(ms).toDateString() === new Date(ahora).toDateString()
+const entregadasHoy = entregas.filter((e) => e.estado === 'DELIVERED' && esHoy(e.entregadoEn))
+const ganadoHoy = entregadasHoy.reduce((suma, e) => suma + (envios[e.pedidoId] ?? 0), 0)
+// Primero las que están en curso (hay que atenderlas) y luego de la más reciente a la más antigua
+const estaEnCurso = (e) => (['DELIVERED', 'CANCELLED'].includes(e.estado) ? 0 : 1)
+const entregasOrdenadas = [...entregas].sort(
+  (a, b) => estaEnCurso(b) - estaEnCurso(a) || (b.entregadoEn ?? b.asignadoEn ?? 0) - (a.entregadoEn ?? a.asignadoEn ?? 0)
+)
 const nombreCorto = usuario.nombre?.trim().split(/\s+/)[0] || 'repartidor'
 
 const tarjeta = 'rounded-3xl border border-slate-200 bg-white shadow-sm shadow-slate-200/70'
@@ -421,10 +469,10 @@ return (
 
       <section aria-label="Resumen" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          { etiqueta: 'Conexión', valor: conectado ? 'En línea' : 'Caída', icono: RUTAS.senal, color: conectado ? 'text-emerald-600' : 'text-red-600' },
+          { etiqueta: 'Ganado hoy', valor: formatoMoneda.format(ganadoHoy), icono: RUTAS.dinero, color: 'text-emerald-600' },
           { etiqueta: 'Ofertas nuevas', valor: ofertas.length, icono: RUTAS.ofertas, color: 'text-amber-600' },
           { etiqueta: 'Entregas en curso', valor: activas.length, icono: RUTAS.entrega, color: 'text-blue-600' },
-          { etiqueta: 'Entregadas hoy', valor: entregadas, icono: RUTAS.check, color: 'text-emerald-600' },
+          { etiqueta: 'Entregadas hoy', valor: entregadasHoy.length, icono: RUTAS.check, color: 'text-emerald-600' },
         ].map((dato) => (
           <article key={dato.etiqueta} className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-200/60 p-4 sm:p-5">
             <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 ${dato.color}`}>
@@ -544,6 +592,9 @@ return (
                           </span>
                         </div>
                         <p className="mt-2 text-sm leading-5 text-slate-800">{oferta.direccion || 'Sin dirección'}</p>
+                        {tarifaEnvio > 0 && (
+                          <p className="mt-1 text-sm font-bold text-emerald-700">Ganas {formatoMoneda.format(tarifaEnvio)} por esta entrega</p>
+                        )}
                         {nombreCliente(oferta.pedidoId) && (
                           <p className="mt-1 text-sm font-medium text-slate-600">Cliente: {nombreCliente(oferta.pedidoId)}</p>
                         )}
@@ -594,7 +645,7 @@ return (
               </div>
             ) : (
               <ul className="mt-4 space-y-3">
-                {entregas.map((entrega) => {
+                {entregasOrdenadas.map((entrega) => {
                   const indice = PASOS_ENTREGA.findIndex((paso) => paso.estado === entrega.estado)
                   return (
                     <li key={entrega.pedidoId} className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -605,6 +656,11 @@ return (
                         </span>
                       </div>
                       <p className="mt-1 text-sm leading-5 text-slate-700">{entrega.direccion}</p>
+                      {envios[entrega.pedidoId] > 0 && (
+                        <p className="mt-1 text-sm font-semibold text-emerald-700">
+                          {entrega.estado === 'DELIVERED' ? 'Ganaste' : 'Ganas'} {formatoMoneda.format(envios[entrega.pedidoId])} por esta entrega
+                        </p>
+                      )}
                       {nombreCliente(entrega.pedidoId) && (
                         <p className="mt-1 text-sm font-medium text-slate-600">Entregar a: {nombreCliente(entrega.pedidoId)}</p>
                       )}

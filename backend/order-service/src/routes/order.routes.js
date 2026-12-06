@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { obtenerTarifas } from "../services/tarifas.js";
+import { getDeliveryFees } from "../services/order.service.js";
 import {
   authorize,
   requireAuth,
@@ -26,6 +28,20 @@ router.post("/", authorize(ROLES.ADMIN, ROLES.CUSTOMER), createOrder);
 
 // Consultar todos los pedidos
 router.get("/", authorize(ROLES.ADMIN, ROLES.CUSTOMER), getAllOrders);
+
+// Tarifas: costo de envío y comisión (para mostrar el total antes de pagar)
+router.get("/tarifas", (req, res) => {
+  res.json({ success: true, data: obtenerTarifas() });
+});
+
+// Envío de varios pedidos (?ids=1,2,3): lo que gana el repartidor en cada uno
+router.get("/envios", authorize(ROLES.DELIVERY_PERSON, ROLES.ADMIN), async (req, res, next) => {
+  try {
+    res.json({ success: true, data: await getDeliveryFees(req.query.ids) });
+  } catch (error) {
+    next(error);
+  }
+});
 
 // Consultar un pedido por ID
 router.get("/:id", authorize(ROLES.ADMIN, ROLES.CUSTOMER), getOrderById);

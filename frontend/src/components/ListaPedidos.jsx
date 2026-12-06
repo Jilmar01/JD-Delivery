@@ -136,7 +136,7 @@ function ListaPedidos({
                     Productos
                   </p>
                   <div className="mt-2">
-                    <ProductosPedido notas={pedido.descripcion} />
+                    <ProductosPedido pedido={pedido} />
                   </div>
                 </div>
               </div>

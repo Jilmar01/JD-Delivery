@@ -68,7 +68,8 @@ export const createDispatchService = ({
         orderId: dispatch.orderId,
         reason
       }, dispatch.dispatchId));
-      logger.info('Aviso de búsqueda agotada enviado al WebSocket Server', {
+      // Es un aviso: el pedido se quedó sin repartidor (nadie aceptó o no hay nadie conectado)
+      logger.warn('Pedido sin repartidor: búsqueda agotada, se avisó al cliente', {
         orderId: dispatch.orderId,
         dispatchId: dispatch.dispatchId,
         reason

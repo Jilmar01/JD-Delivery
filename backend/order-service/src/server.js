@@ -5,6 +5,7 @@ import cors from "cors";
 
 import { env } from "./config/env.js";
 import { prisma } from "./config/database.js";
+import { prepararBase } from "./services/preparar-base.js";
 
 // Rutas de Endpoints
 import orderRoutes from "./routes/order.routes.js";
@@ -67,7 +68,25 @@ app.use(notFoundHandler);
 
 // Conexion con la base de datos
 prisma.$connect()
-  .then(() => logger.info("Conexión con PostgreSQL exitosa"))
+  .then(async () => {
+    logger.info("Conexión con PostgreSQL exitosa");
+
+    // Deja la base lista aunque venga de una versión anterior: columnas nuevas,
+    // catálogo de productos y pedidos antiguos. Solo hace lo que falta.
+    try {
+      const r = await prepararBase({ tasaComision: env.commissionRate });
+      if (!r.indice) logger.warn(r.aviso);
+      if (r.productosCreados) logger.info(`Catálogo: ${r.productosCreados} productos creados`);
+      if (r.conItems || r.conDinero) {
+        logger.info(`Pedidos antiguos actualizados: ${r.conItems} con productos, ${r.conDinero} con subtotal y comisión`);
+      }
+    } catch (error) {
+      // Base sin tablas: hay que crearlas primero (run.ps1 -InitDb o Docker)
+      logger.error("No se pudo preparar la base de pedidos. Si está vacía, crea las tablas con .\\run.ps1 -InitDb", {
+        message: error.message.split("\n")[0],
+      });
+    }
+  })
   .catch((error) => logger.error("Error de conexión:", error.message));
 
 // Iniciar el servidor en el puerto configurado.

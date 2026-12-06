@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../config/database.js";
 import { HttpError } from "../utils/HttpError.js";
+import { CATALOGO_INICIAL, STOCK_INICIAL } from "../data/catalogo.js";
 
 const validateId = (idParam) => {
   const id = Number(idParam);
@@ -263,4 +264,5 @@ export const deleteProduct = async (idParam) => {
     throw error;
   }
 };
+
 

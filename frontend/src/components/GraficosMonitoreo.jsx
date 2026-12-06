@@ -31,7 +31,7 @@ function caminoBarra(x, y, ancho, alto, radio) {
   return `M${x},${y + alto}V${y + r}Q${x},${y} ${x + r},${y}H${x + ancho - r}Q${x + ancho},${y} ${x + ancho},${y + r}V${y + alto}Z`
 }
 
-export function Leyenda({ series, totales, onAlternar, ocultas = [] }) {
+export function Leyenda({ series, totales, onAlternar, ocultas = [], formato = numero }) {
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-600">
       {series.map((s) => {
@@ -43,7 +43,7 @@ export function Leyenda({ series, totales, onAlternar, ocultas = [] }) {
               style={{ backgroundColor: oculta ? '#cbd5e1' : s.color }}
             />
             <span className={oculta ? 'line-through' : ''}>{s.etiqueta}</span>
-            {totales && <span className="font-semibold tabular-nums text-slate-900">{numero(totales[s.clave] ?? 0)}</span>}
+            {totales && <span className="font-semibold tabular-nums text-slate-900">{formato(totales[s.clave] ?? 0)}</span>}
           </>
         )
         return (

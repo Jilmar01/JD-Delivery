@@ -79,7 +79,7 @@ function TarjetaVista({ tarjeta }) {
  * Ventana de pago: resumen del pedido a la izquierda y método de pago a la derecha.
  * El pago es de muestra: solo se valida el formato y nada se envía ni se guarda.
  */
-function ModalPago({ productos, totalCentavos, direccion, enviando, error, alCerrar, alConfirmar }) {
+function ModalPago({ productos, subtotalCentavos, envioCentavos = 0, totalCentavos, direccion, enviando, error, alCerrar, alConfirmar }) {
   const [metodo, setMetodo] = useState('TARJETA')
   const [tarjeta, setTarjeta] = useState({ titular: '', numero: '', vence: '', cvv: '' })
   const [efectivo, setEfectivo] = useState('')
@@ -150,7 +150,18 @@ function ModalPago({ productos, totalCentavos, direccion, enviando, error, alCer
               <p className="mt-1 break-words text-sm leading-6 text-blue-50/90">{direccion}</p>
             </div>
 
-            <div className="mt-6 flex items-end justify-between border-t border-white/15 pt-4">
+            <dl className="mt-6 space-y-1 border-t border-white/15 pt-4 text-sm text-blue-100">
+              <div className="flex justify-between">
+                <dt>Productos</dt>
+                <dd className="tabular-nums">{formatoMoneda.format((subtotalCentavos ?? totalCentavos) / 100)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt>Envío (para tu repartidor)</dt>
+                <dd className="tabular-nums">{formatoMoneda.format(envioCentavos / 100)}</dd>
+              </div>
+            </dl>
+
+            <div className="mt-3 flex items-end justify-between border-t border-white/15 pt-4">
               <span className="text-sm text-blue-200">Total a pagar</span>
               <span className="text-3xl font-bold tabular-nums">{total}</span>
             </div>

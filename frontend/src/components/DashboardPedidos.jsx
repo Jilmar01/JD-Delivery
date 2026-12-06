@@ -12,7 +12,12 @@ const SERIES_PEDIDOS = [
   { clave: 'enCurso', etiqueta: 'En curso', color: '#257de0' },
   { clave: 'cancelados', etiqueta: 'Cancelados', color: '#dc3c3d' },
 ]
-const SERIE_VENTAS = [{ clave: 'ventas', etiqueta: 'Ventas', color: '#0aac23' }]
+// Cada venta se reparte en tres partes (validadas para daltonismo; el naranja lleva leyenda con valores)
+const SERIES_REPARTO = [
+  { clave: 'restaurantes', etiqueta: 'Para restaurantes', color: '#f18a59' },
+  { clave: 'envios', etiqueta: 'Envíos (repartidores)', color: '#257de0' },
+  { clave: 'ganancia', etiqueta: 'Ganancia J&D', color: '#0aac23' },
+]
 const SERIE_HORAS = [{ clave: 'pedidos', etiqueta: 'Pedidos', color: '#257de0' }]
 
 const RANGOS = [
@@ -57,14 +62,28 @@ function productosDelPedido(pedido) {
   }))
 }
 
+// Reparto del dinero de un pedido: total = restaurantes + envío + ganancia de J&D
+function dineroDe(pedido) {
+  const total = Number(pedido.total) || 0
+  const envio = Number(pedido.deliveryFee) || 0
+  const ganancia = Number(pedido.commission) || 0
+  return { total, envio, ganancia, restaurantes: Math.max(0, total - envio - ganancia) }
+}
+
 // Cifras de dinero y de pedidos de una lista de pedidos
 function resumir(lista) {
-  const r = { pedidos: lista.length, entregados: 0, cancelados: 0, enCurso: 0, ventas: 0, porCobrar: 0, perdido: 0 }
+  const r = {
+    pedidos: lista.length, entregados: 0, cancelados: 0, enCurso: 0,
+    ventas: 0, ganancia: 0, envios: 0, restaurantes: 0, porCobrar: 0, perdido: 0,
+  }
   for (const p of lista) {
-    const total = Number(p.total) || 0
+    const { total, envio, ganancia, restaurantes } = dineroDe(p)
     if (p.estado === 'ENTREGADO') {
       r.entregados += 1
       r.ventas += total
+      r.ganancia += ganancia
+      r.envios += envio
+      r.restaurantes += restaurantes
     } else if (p.estado === 'CANCELADO') {
       r.cancelados += 1
       r.perdido += total
@@ -75,6 +94,7 @@ function resumir(lista) {
   }
   const finalizados = r.entregados + r.cancelados
   r.ticket = r.entregados ? r.ventas / r.entregados : null
+  r.gananciaPorPedido = r.entregados ? r.ganancia / r.entregados : null
   r.tasaEntrega = finalizados ? Math.round((r.entregados / finalizados) * 100) : null
   return r
 }
@@ -138,6 +158,9 @@ function DashboardPedidos({ pedidos, token }) {
     enCurso: 0,
     cancelados: 0,
     ventas: 0,
+    restaurantes: 0,
+    envios: 0,
+    ganancia: 0,
   }))
   const porHora = Array.from({ length: 24 }, (_, h) => ({ t: h, pedidos: 0 }))
   const productos = new Map()
@@ -149,8 +172,12 @@ function DashboardPedidos({ pedidos, token }) {
 
     if (p.estado === 'ENTREGADO') {
       if (dia) {
+        const dinero = dineroDe(p)
         dia.entregados += 1
-        dia.ventas += Number(p.total) || 0
+        dia.ventas += dinero.total
+        dia.restaurantes += dinero.restaurantes
+        dia.envios += dinero.envio
+        dia.ganancia += dinero.ganancia
       }
       for (const { nombre, cantidad, importe } of productosDelPedido(p)) {
         const prod = productos.get(nombre) || { unidades: 0, ventas: 0 }
@@ -164,7 +191,13 @@ function DashboardPedidos({ pedidos, token }) {
       dia.enCurso += 1
     }
   }
-  for (const d of porDia) d.ventas = Math.round(d.ventas * 100) / 100
+  const redondear = (v) => Math.round(v * 100) / 100
+  for (const d of porDia) {
+    d.ventas = redondear(d.ventas)
+    d.restaurantes = redondear(d.restaurantes)
+    d.envios = redondear(d.envios)
+    d.ganancia = redondear(d.ganancia)
+  }
 
   const pedidosDelDia = (d) => d.entregados + d.enCurso + d.cancelados
   const mejorDiaPedidos = porDia.reduce((m, d) => (pedidosDelDia(d) > pedidosDelDia(m) ? d : m), porDia[0])
@@ -189,16 +222,19 @@ function DashboardPedidos({ pedidos, token }) {
 
   const porRepartidor = new Map()
   for (const e of completadas) {
-    const r = porRepartidor.get(e.courierId) || { entregas: 0, minutos: 0, ventas: 0 }
+    const r = porRepartidor.get(e.courierId) || { entregas: 0, minutos: 0, envios: 0 }
+    const pedido = delPeriodo.find((p) => Number(p.id) === Number(e.orderId))
     r.entregas += 1
     r.minutos += minutosDe(e)
-    r.ventas += Number(delPeriodo.find((p) => Number(p.id) === Number(e.orderId))?.total) || 0
+    r.envios += pedido ? dineroDe(pedido).envio : 0
     porRepartidor.set(e.courierId, r)
   }
   const nombres = useNombres([...porRepartidor.keys()], token)
   const repartidores = [...porRepartidor.entries()].sort((a, b) => b[1].entregas - a[1].entregas)
 
   const rango = RANGOS.find((r) => r.dias === dias)?.etiqueta
+  const conComision = delPeriodo.find((p) => Number(p.commission) > 0 && Number(p.subtotal) > 0)
+  const comisionPct = conComision ? Math.round((Number(conComision.commission) / Number(conComision.subtotal)) * 100) : null
   const hayAnterior = delAnterior.length > 0
 
   return (
@@ -229,30 +265,62 @@ function DashboardPedidos({ pedidos, token }) {
         </div>
       </div>
 
-      {/* Lo principal en una frase */}
-      <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-5">
-        <p className="text-sm text-emerald-900">Vendido en los últimos {rango}</p>
-        <p className="mt-1 text-3xl font-bold tabular-nums text-slate-950 sm:text-4xl">{dinero(actual.ventas)}</p>
-        <p className="mt-1 text-sm text-slate-700">
-          con {plural(actual.entregados, 'pedido entregado', 'pedidos entregados')}
-          {actual.porCobrar > 0 && ` · ${dinero(actual.porCobrar)} más en ${plural(actual.enCurso, 'pedido en curso', 'pedidos en curso')}`}
-        </p>
-        {hayAnterior ? (
-          <Variacion actual={actual.ventas} anterior={anterior.ventas} formato={dinero} contra={contra} />
-        ) : (
-          <p className="mt-1 text-xs text-slate-500">No hubo pedidos en {contra} para comparar.</p>
-        )}
-        <p className="mt-3 text-xs text-slate-500">
-          Ventas = total cobrado de los pedidos entregados. El sistema no registra costos, por eso no se calcula la utilidad neta.
-        </p>
+      {/* Lo principal: cuánto se ganó y de dónde sale */}
+      <div className="grid gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-5 md:grid-cols-[1fr_1.4fr]">
+        <div>
+          <p className="text-sm font-medium text-emerald-900">Ganancia de J&D en los últimos {rango}</p>
+          <p className="mt-1 text-3xl font-bold tabular-nums text-slate-950 sm:text-4xl">{dinero(actual.ganancia)}</p>
+          <p className="mt-1 text-sm text-slate-700">
+            {comisionPct != null ? `Comisión del ${comisionPct} % sobre los productos · ` : ''}
+            {plural(actual.entregados, 'pedido entregado', 'pedidos entregados')}
+          </p>
+          {hayAnterior ? (
+            <Variacion actual={actual.ganancia} anterior={anterior.ganancia} formato={dinero} contra={contra} />
+          ) : (
+            <p className="mt-1 text-xs text-slate-500">No hubo pedidos en {contra} para comparar.</p>
+          )}
+        </div>
+        <div className="md:border-l md:border-emerald-200 md:pl-5">
+          <p className="text-sm text-slate-700">
+            De <strong>{dinero(actual.ventas)}</strong> cobrados a los clientes:
+          </p>
+          <ul className="mt-2 space-y-1.5 text-sm">
+            {SERIES_REPARTO.map((s) => (
+              <li key={s.clave} className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2 text-slate-700">
+                  <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: s.color }} />
+                  {s.etiqueta}
+                </span>
+                <span className="font-semibold tabular-nums text-slate-950">
+                  {dinero(actual[s.clave])}
+                  <span className="ml-1.5 text-xs font-normal text-slate-500">{porcentaje(actual[s.clave], actual.ventas)} %</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {actual.porCobrar > 0 && (
+            <p className="mt-2 text-xs text-slate-500">
+              Además hay {dinero(actual.porCobrar)} en {plural(actual.enCurso, 'pedido en curso', 'pedidos en curso')} (aún no cuentan).
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Dinero */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Indicador etiqueta="Ventas (entregados)" valor={dinero(actual.ventas)}>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <Indicador etiqueta="Ventas (entregados)" valor={dinero(actual.ventas)} detalle="Todo lo cobrado, con envío">
           {hayAnterior && <Variacion actual={actual.ventas} anterior={anterior.ventas} formato={dinero} contra={contra} />}
         </Indicador>
-        <Indicador etiqueta="Ticket promedio" valor={actual.ticket == null ? '—' : dinero(actual.ticket)} detalle="Lo que deja cada pedido entregado">
+        <Indicador
+          etiqueta="Ganancia por pedido"
+          valor={actual.gananciaPorPedido == null ? '—' : dinero(actual.gananciaPorPedido)}
+          detalle="Lo que gana J&D en cada entrega"
+        >
+          {hayAnterior && anterior.gananciaPorPedido != null && actual.gananciaPorPedido != null && (
+            <Variacion actual={actual.gananciaPorPedido} anterior={anterior.gananciaPorPedido} formato={dinero} contra={contra} />
+          )}
+        </Indicador>
+        <Indicador etiqueta="Ticket promedio" valor={actual.ticket == null ? '—' : dinero(actual.ticket)} detalle="Lo que paga el cliente por pedido">
           {hayAnterior && anterior.ticket != null && actual.ticket != null && (
             <Variacion actual={actual.ticket} anterior={anterior.ticket} formato={dinero} contra={contra} />
           )}
@@ -320,7 +388,7 @@ function DashboardPedidos({ pedidos, token }) {
         </article>
 
         <article className={tarjeta}>
-          <h4 className="font-bold text-slate-950">Ventas por día</h4>
+          <h4 className="font-bold text-slate-950">Ventas por día y cómo se reparten</h4>
           <Conclusion>
             {mejorDiaVentas.ventas > 0 ? (
               <>
@@ -331,14 +399,18 @@ function DashboardPedidos({ pedidos, token }) {
               'Todavía no hay ventas en este periodo.'
             )}
           </Conclusion>
-          <div className="mb-4 grid grid-cols-2 gap-3">
-            <Cifra etiqueta="Total del periodo" valor={dinero(actual.ventas)} />
-            <Cifra etiqueta="Promedio por día" valor={dinero(actual.ventas / dias)} />
+          <div className="mb-4 grid grid-cols-3 gap-3">
+            <Cifra etiqueta="Ventas" valor={dinero(actual.ventas)} />
+            <Cifra etiqueta="Ganancia J&D" valor={dinero(actual.ganancia)} />
+            <Cifra etiqueta="Ganancia por día" valor={dinero(actual.ganancia / dias)} />
+          </div>
+          <div className="mb-3">
+            <Leyenda series={SERIES_REPARTO} totales={actual} formato={dinero} />
           </div>
           <BarrasEnElTiempo
             titulo="Ventas por día"
             buckets={porDia}
-            series={SERIE_VENTAS}
+            series={SERIES_REPARTO}
             etiqueta={(b) => diaCorto(b.t)}
             tituloIntervalo={(b) => diaLargo(b.t)}
             formatoValor={dinero}
@@ -409,7 +481,7 @@ function DashboardPedidos({ pedidos, token }) {
                 datos={repartidores.map(([id, r]) => ({
                   clave: String(id),
                   etiqueta: nombres[id] ?? `Repartidor #${id}`,
-                  detalle: `${dinero(r.ventas)} · ${duracion(r.minutos / r.entregas)} por entrega`,
+                  detalle: `ganó ${dinero(r.envios)} en envíos · ${duracion(r.minutos / r.entregas)} por entrega`,
                   valor: r.entregas,
                 }))}
               />

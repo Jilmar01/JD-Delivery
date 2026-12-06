@@ -1,4 +1,4 @@
-// Database Migration: delivery_order_db
+// Base del order-service (local: order_services; en Docker: delivery_order_db)
 
 generator client {
   provider = "prisma-client-js"
@@ -25,6 +25,11 @@ model Order {
   deliveryLat     Float
   deliveryLng     Float
   notes           String?
+  // Dinero del pedido: total = subtotal (productos) + deliveryFee (envío).
+  // commission es lo que gana J&D (un % de los productos); el envío es para el repartidor.
+  subtotal        Decimal     @default(0) @db.Decimal(10, 2)
+  deliveryFee     Decimal     @default(0) @db.Decimal(10, 2)
+  commission      Decimal     @default(0) @db.Decimal(10, 2)
   total           Decimal     @db.Decimal(10, 2)
   status          OrderStatus @default(PENDING)
   createdAt       DateTime    @default(now())
@@ -51,7 +56,8 @@ model OrderItem {
 
 model Product {
   id          Int      @id @default(autoincrement())
-  name        String
+  name        String   @unique
+  category    String?
   description String?
   price       Decimal  @db.Decimal(10, 2)
   stock       Int      @default(0)

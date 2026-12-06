@@ -6,6 +6,7 @@ import { HttpError } from "../utils/HttpError.js";
 import { createTcpClient } from "../server/tcp.client.js";
 import { env } from "../config/env.js";
 import { ROLES } from "../constants/roles.js";
+import { aDecimal, calcularDinero } from "./tarifas.js";
 
 const transiciones = {
   PENDING: ["CONFIRMED", "CANCELLED"],
@@ -31,6 +32,8 @@ const validarId = (id) => {
   return numero;
 };
 
+// Productos del pedido: solo se confía en el id y la cantidad que manda el cliente;
+// el nombre y el precio se toman de la tabla products.
 const validarItems = (items) => {
   if (items !== undefined && !Array.isArray(items)) {
     throw new HttpError(
@@ -46,31 +49,22 @@ const validarItems = (items) => {
       !item ||
       !Number.isSafeInteger(item.productId) ||
       item.productId <= 0 ||
-      typeof item.productName !== "string" ||
-      !item.productName.trim() ||
       !Number.isSafeInteger(item.quantity) ||
-      item.quantity <= 0 ||
-      item.unitPrice === undefined ||
-      item.unitPrice === null ||
-      item.unitPrice === ""
+      item.quantity <= 0
     ) {
       throw new HttpError(
         "Uno o más productos tienen datos inválidos",
         400
       );
     }
-
-    const unitPrice = Number(item.unitPrice);
-
-    if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
-      throw new HttpError(
-        "El precio unitario debe ser mayor que cero",
-        400
-      );
-    }
   }
 
-  return orderItems;
+  // Si el mismo producto viene dos veces, se suman las cantidades
+  const porProducto = new Map();
+  for (const item of orderItems) {
+    porProducto.set(item.productId, (porProducto.get(item.productId) || 0) + item.quantity);
+  }
+  return [...porProducto.entries()].map(([productId, quantity]) => ({ productId, quantity }));
 };
 
 export const createOrder = async (orderData, user) => {
@@ -96,20 +90,16 @@ export const createOrder = async (orderData, user) => {
     typeof deliveryAddress !== "string" ||
     !deliveryAddress.trim() ||
     deliveryLat === undefined ||
-    deliveryLng === undefined ||
-    total === undefined ||
-    total === null ||
-    total === ""
+    deliveryLng === undefined
   ) {
     throw new HttpError(
-      "customerId, deliveryAddress, deliveryLat, deliveryLng y total son obligatorios",
+      "customerId, deliveryAddress, deliveryLat y deliveryLng son obligatorios",
       400
     );
   }
 
   const lat = Number(deliveryLat);
   const lng = Number(deliveryLng);
-  const totalNumber = Number(total);
 
   if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
     throw new HttpError("La latitud debe estar entre -90 y 90", 400);
@@ -119,67 +109,97 @@ export const createOrder = async (orderData, user) => {
     throw new HttpError("La longitud debe estar entre -180 y 180", 400);
   }
 
-  if (!Number.isFinite(totalNumber) || totalNumber <= 0) {
-    throw new HttpError("El total debe ser mayor que cero", 400);
-  }
-
   if (notes !== undefined && notes !== null && typeof notes !== "string") {
     throw new HttpError("Las notas deben ser un texto", 400);
   }
 
   const orderItems = validarItems(items);
+  const totalRecibido = total === undefined || total === null || total === "" ? null : Number(total);
 
-  const calculatedTotal = orderItems.reduce((sum, item) => {
-    return sum + Math.round(Number(item.unitPrice) * 100) * item.quantity;
-  }, 0);
-
-  const receivedTotal = Math.round(totalNumber * 100);
-
-  if (
-    orderItems.length > 0 &&
-    Math.abs(calculatedTotal - receivedTotal) > 1
-  ) {
-    throw new HttpError(
-      "El total no coincide con la suma de los productos",
-      400
-    );
+  if (orderItems.length === 0 && (!Number.isFinite(totalRecibido) || totalRecibido <= 0)) {
+    throw new HttpError("El pedido necesita productos o un total mayor que cero", 400);
   }
 
-  // 1. Crear el pedido
+  // 1. Crear el pedido: precios de la base, descuento de stock y reparto del dinero,
+  //    todo en una transacción (si un producto no alcanza, no se crea nada).
   let order;
 
   try {
-    order = await prisma.order.create({
-      data: {
-        customerId: customerId.trim(),
-        deliveryAddress: deliveryAddress.trim(),
-        deliveryLat: lat,
-        deliveryLng: lng,
-        notes: notes?.trim() || null,
-        total: new Prisma.Decimal(totalNumber.toFixed(2)),
-        items: {
-          create: orderItems.map((item) => {
-            const unitPrice = Number(item.unitPrice);
+    order = await prisma.$transaction(async (tx) => {
+      let lineas = [];
+      let dinero;
 
-            return {
-              productId: item.productId,
-              productName: item.productName.trim(),
-              quantity: item.quantity,
-              unitPrice: new Prisma.Decimal(unitPrice.toFixed(2)),
-              subtotal: new Prisma.Decimal(
-                (
-                  Math.round(unitPrice * 100) *
-                  item.quantity /
-                  100
-                ).toFixed(2)
-              ),
-            };
-          }),
+      if (orderItems.length > 0) {
+        const productos = await tx.product.findMany({
+          where: { id: { in: orderItems.map((i) => i.productId) } },
+        });
+        const porId = new Map(productos.map((p) => [p.id, p]));
+
+        lineas = orderItems.map((item) => {
+          const producto = porId.get(item.productId);
+          if (!producto || !producto.active) {
+            throw new HttpError("Uno de los productos ya no está disponible", 400);
+          }
+          const precio = Math.round(Number(producto.price) * 100);
+          return {
+            productId: producto.id,
+            productName: producto.name,
+            quantity: item.quantity,
+            precio,
+            subtotal: precio * item.quantity,
+          };
+        });
+
+        dinero = calcularDinero(lineas.reduce((suma, l) => suma + l.subtotal, 0));
+
+        // El total que vio el cliente debe coincidir con el de la base (±1 centavo)
+        if (totalRecibido !== null && Math.abs(Math.round(totalRecibido * 100) - dinero.total) > 1) {
+          throw new HttpError(
+            `El total cambió: ahora es $${aDecimal(dinero.total)}. Revisa tu carrito y vuelve a confirmar.`,
+            409
+          );
+        }
+
+        // Descontar stock solo si alcanza (condición en el mismo UPDATE: seguro ante pedidos simultáneos)
+        for (const linea of lineas) {
+          const { count } = await tx.product.updateMany({
+            where: { id: linea.productId, stock: { gte: linea.quantity } },
+            data: { stock: { decrement: linea.quantity } },
+          });
+          if (count === 0) {
+            throw new HttpError(`No hay stock suficiente de ${linea.productName}`, 409);
+          }
+        }
+      } else {
+        // Pedido sin productos detallados (creado por el admin con un total): sin envío
+        dinero = calcularDinero(Math.round(totalRecibido * 100), { conEnvio: false });
+      }
+
+      return tx.order.create({
+        data: {
+          customerId: customerId.trim(),
+          deliveryAddress: deliveryAddress.trim(),
+          deliveryLat: lat,
+          deliveryLng: lng,
+          notes: notes?.trim() || null,
+          subtotal: new Prisma.Decimal(aDecimal(dinero.subtotal)),
+          deliveryFee: new Prisma.Decimal(aDecimal(dinero.deliveryFee)),
+          commission: new Prisma.Decimal(aDecimal(dinero.commission)),
+          total: new Prisma.Decimal(aDecimal(dinero.total)),
+          items: {
+            create: lineas.map((linea) => ({
+              productId: linea.productId,
+              productName: linea.productName,
+              quantity: linea.quantity,
+              unitPrice: new Prisma.Decimal(aDecimal(linea.precio)),
+              subtotal: new Prisma.Decimal(aDecimal(linea.subtotal)),
+            })),
+          },
         },
-      },
-      include: {
-        items: true,
-      },
+        include: {
+          items: true,
+        },
+      });
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
@@ -341,6 +361,17 @@ export const updateOrderStatus = async (idParam, status, user) => {
       );
     }
 
+    // Al cancelar, los productos vuelven al stock
+    if (nextStatus === "CANCELLED") {
+      const lineas = await tx.orderItem.findMany({ where: { orderId: id } });
+      for (const linea of lineas) {
+        await tx.product.updateMany({
+          where: { id: linea.productId },
+          data: { stock: { increment: linea.quantity } },
+        });
+      }
+    }
+
     return tx.order.update({
       where: { id },
       data: { status: nextStatus },
@@ -400,4 +431,22 @@ export const getOrdersByStatus = async (status) => {
       createdAt: "desc",
     },
   });
+};
+
+// Envío (lo que gana el repartidor) de varios pedidos: solo id y monto, nada del cliente.
+// Lo usa el panel del repartidor, que no tiene acceso al resto del pedido.
+export const getDeliveryFees = async (idsTexto) => {
+  const ids = String(idsTexto ?? "")
+    .split(",")
+    .map((id) => Number(id))
+    .filter((id) => Number.isSafeInteger(id) && id > 0)
+    .slice(0, 200);
+
+  if (ids.length === 0) return [];
+
+  const pedidos = await prisma.order.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, deliveryFee: true },
+  });
+  return pedidos.map((p) => ({ id: p.id, deliveryFee: Number(p.deliveryFee) }));
 };

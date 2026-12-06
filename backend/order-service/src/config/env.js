@@ -6,6 +6,14 @@ const required = (name) => {
   return value;
 };
 
+const numeroNoNegativo = (name, defecto) => {
+  const texto = process.env[name]?.trim();
+  if (!texto) return defecto;
+  const valor = Number(texto);
+  if (!Number.isFinite(valor) || valor < 0) throw new Error(`La variable ${name} debe ser un número mayor o igual a 0.`);
+  return valor;
+};
+
 export const env = {
   serviceName: process.env.SERVICE_NAME || 'order-service',
   port: Number(process.env.PORT) || 3001,
@@ -15,5 +23,8 @@ export const env = {
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean),
-  socketServiceUrl: required('SOCKET_SERVICE_URL')
+  socketServiceUrl: required('SOCKET_SERVICE_URL'),
+  // Dinero del pedido: costo de envío (para el repartidor) y comisión de J&D sobre los productos
+  deliveryFee: numeroNoNegativo('DELIVERY_FEE', 1.5),
+  commissionRate: numeroNoNegativo('COMMISSION_RATE', 0.15)
 };

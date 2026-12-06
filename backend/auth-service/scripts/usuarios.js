@@ -1,6 +1,7 @@
 // Administración de usuarios desde la terminal (no expuesto por HTTP).
 // Uso (desde backend/auth-service):
 //   npm run usuarios -- listar
+//   npm run usuarios -- hay-admin            (imprime si/no)
 //   npm run usuarios -- crear-admin <usuario> <correo> <contraseña>
 //   npm run usuarios -- rol <correo|id> <CUSTOMER|DELIVERY_PERSON|ADMIN>
 //   npm run usuarios -- eliminar <correo|id>
@@ -26,6 +27,12 @@ const listar = async () => {
 
 const comandos = {
   listar,
+
+  // Para scripts (run-docker.ps1): imprime "si" o "no"
+  async "hay-admin"() {
+    const cantidad = await prisma.user.count({ where: { role: "ADMIN" } });
+    console.log(cantidad > 0 ? "si" : "no");
+  },
 
   async "crear-admin"(username, email, password) {
     if (!username || !email || !password) {
@@ -73,7 +80,7 @@ try {
     throw new Error(`Comando desconocido "${comando}". Usa: ${Object.keys(comandos).join(", ")}`);
   }
   await comandos[comando](...args);
-  if (comando !== "listar") await listar();
+  if (comando !== "listar" && comando !== "hay-admin") await listar();
 } catch (error) {
   console.error(error.code === "P2002" ? "Ese usuario o correo ya existe" : error.message);
   process.exitCode = 1;
