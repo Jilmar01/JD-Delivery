@@ -65,6 +65,35 @@ Sin el script: `docker compose up --build` y luego `docker compose exec auth-ser
 
 - Aplicación: http://localhost:5173
 
+**Primera vez:** la descarga de imágenes y la construcción tardan unos minutos; las siguientes veces es rápido. Al final pide los datos del administrador. Con Enter se aceptan los valores por defecto: usuario `admin`, correo `admin@admin.com`, contraseña `admin123`. Ese admin es solo de la base de Docker. Clientes y repartidores se registran desde la app.
+
+**Uso diario**
+
+- **Volver a levantar:** después de cambiar código, ejecutar `.\run-docker.ps1` otra vez. Reconstruye solo lo que cambió.
+- **Al terminar:** `.\run-docker.ps1 -Detener`. Los contenedores siguen usando memoria aunque se cierre el navegador.
+- **Datos:** se conservan al apagar la PC o detener los contenedores. Solo `-Borrar` los elimina.
+- **Si Docker Desktop está cerrado:** el script lo abre solo.
+- **Docker o `run.ps1`, no los dos a la vez:** usan los mismos puertos (5173, 3001–3004, 4321, 1234). Para cambiar, primero `-Detener`. El script avisa si encuentra los puertos ocupados.
+- **Bases separadas:** Docker (puerto 5434) y el PostgreSQL local (`run.ps1`) no comparten datos.
+
+**Ver la base de Docker**
+
+El puerto 5434 es de PostgreSQL, no se abre en el navegador. Si se intenta, el log del contenedor muestra `invalid length of startup packet` y no es un error. Se usa DBeaver, pgAdmin o similar:
+
+| Campo | Valor |
+|---|---|
+| Host / puerto | `localhost` / `5434` |
+| Usuario / contraseña | `postgres` / `postgres` (o el `POSTGRES_PASSWORD` del `.env`) |
+| Bases | `delivery_auth_db` (usuarios), `delivery_order_db` (pedidos y productos), `delivery_delivery_db` (entregas), `delivery_notification_db` |
+
+Desde la terminal: `docker compose exec postgres psql -U postgres -d delivery_order_db`. Dentro, `\dt` lista las tablas y `\q` sale.
+
+**Problemas comunes**
+
+- **`no such host` al descargar imágenes:** Docker Desktop recién abierto todavía no tiene red, o hay una VPN/proxy de por medio. El script reintenta 3 veces; si sigue fallando, revisar internet o la VPN.
+- **"Estos puertos están ocupados":** `run.ps1` u otro programa está usando los puertos. Hay que cerrarlo antes.
+- **Ver qué pasa en un servicio:** `.\run-docker.ps1 -Logs`, o en Docker Desktop → Containers → el contenedor → Logs.
+
 ## Pedidos y dinero
 
 - Los productos viven en la tabla `products` (order-service). El cliente manda solo `productId` y cantidad; el **precio sale de la base**, se guarda en `order_items` y se descuenta el **stock** (vuelve si el pedido se cancela).

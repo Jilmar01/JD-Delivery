@@ -100,8 +100,17 @@ if ($enUso.Count -gt 0) {
 
 # --- Construir y levantar ------------------------------------------------
 Step 'Construyendo y levantando los contenedores (la primera vez tarda unos minutos)'
-docker compose up --build -d
-if ($LASTEXITCODE -ne 0) { throw 'docker compose up fallo. Revisa el mensaje de arriba.' }
+# Recien abierto, Docker Desktop tarda unos segundos en tener internet
+# (error "no such host" al bajar imagenes): se reintenta antes de rendirse.
+for ($intento = 1; $intento -le 3; $intento++) {
+  docker compose up --build -d
+  if ($LASTEXITCODE -eq 0) { break }
+  if ($intento -eq 3) {
+    throw 'docker compose up fallo. Revisa el mensaje de arriba (si dice "no such host", revisa tu internet o la VPN/proxy).'
+  }
+  Warn "Fallo el intento $intento (puede ser la red de Docker que aun arranca). Reintento en 20 s..."
+  Start-Sleep -Seconds 20
+}
 Ok 'Contenedores en marcha'
 
 # --- Administrador (la base de Docker empieza vacia) ----------------------
