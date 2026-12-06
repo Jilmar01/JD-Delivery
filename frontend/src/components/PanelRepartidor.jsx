@@ -6,6 +6,7 @@ import { useRepartidorSocket } from '../hooks/useRepartidorSocket';
 import { mensajeAmigable } from '../utils/errores'
 import { obtenerMisEntregas } from '../services/entregasService'
 import { useNombres } from '../hooks/useNombres'
+import { useEntregaEnRuta } from '../hooks/useEntregaEnRuta'
 
 const ESTADO_DE_ENTREGA = { ASSIGNED: 'CONFIRMED', IN_TRANSIT: 'IN_TRANSIT', DELIVERED: 'DELIVERED' }
 const aMs = (fecha) => (fecha ? new Date(fecha).getTime() : undefined)
@@ -350,13 +351,17 @@ async function avanzar(entrega, nuevoEstado) {
       disponibleRef.current = true
       enviarUbicacion(posicionRef.current, true)
     }
+    return true
   } catch (err) {
     setError(err.message || 'No se pudo actualizar el estado del pedido.')
     if (err.status === 401) alCerrarSesion(err.message)
+    return false
   }
 }
 
 const activas = entregas.filter((e) => !['DELIVERED', 'CANCELLED'].includes(e.estado))
+// Ruta y recorrido de la entrega en curso: "Iniciar entrega" pone la moto en marcha
+const recorrido = useEntregaEnRuta({ posicion, entregas: activas, alMover: moverA, alAvanzar: avanzar })
 const entregadas = entregas.filter((e) => e.estado === 'DELIVERED').length
 const nombreCorto = usuario.nombre?.trim().split(/\s+/)[0] || 'repartidor'
 
@@ -484,7 +489,7 @@ return (
             </button>
           </div>
           {posicion ? (
-            <MapaRepartidor posicion={posicion} alMover={moverA} ofertas={ofertas} entregas={activas} />
+            <MapaRepartidor posicion={posicion} alMover={moverA} ofertas={ofertas} entregas={activas} recorrido={recorrido} />
           ) : (
             <div className="flex h-80 items-center justify-center rounded-2xl border border-dashed border-slate-300 text-sm text-slate-500">
               Obteniendo tu ubicación…
@@ -625,20 +630,45 @@ return (
                       {entrega.estado === 'CONFIRMED' && (
                         <button
                           type="button"
-                          onClick={() => avanzar(entrega, 'IN_TRANSIT')}
-                          className="mt-3 w-full rounded-xl bg-violet-600 px-3 py-2.5 text-sm font-bold text-white transition hover:bg-violet-500 focus:outline-none focus:ring-4 focus:ring-violet-400/30"
+                          onClick={() => recorrido.iniciarEntrega(entrega)}
+                          disabled={recorrido.enviando || (recorrido.esActiva(entrega) && !recorrido.ruta && !recorrido.enDestino)}
+                          className="mt-3 w-full rounded-xl bg-violet-600 px-3 py-2.5 text-sm font-bold text-white transition hover:bg-violet-500 focus:outline-none focus:ring-4 focus:ring-violet-400/30 disabled:cursor-wait disabled:opacity-60"
                         >
-                          Iniciar entrega
+                          {recorrido.esActiva(entrega) && !recorrido.ruta && !recorrido.enDestino
+                            ? 'Calculando la ruta…'
+                            : 'Iniciar entrega'}
                         </button>
                       )}
                       {entrega.estado === 'IN_TRANSIT' && (
-                        <button
-                          type="button"
-                          onClick={() => avanzar(entrega, 'DELIVERED')}
-                          className="mt-3 w-full rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
-                        >
-                          Marcar como entregado
-                        </button>
+                        <>
+                          {recorrido.esActiva(entrega) && !recorrido.enDestino && (
+                            recorrido.simulando ? (
+                              <p className="mt-3 rounded-xl bg-blue-50 px-3 py-2 text-center text-xs font-semibold text-blue-800">
+                                🛵 En camino a la dirección de entrega…
+                              </p>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={recorrido.continuarRecorrido}
+                                disabled={!recorrido.ruta}
+                                className="mt-3 w-full rounded-xl bg-blue-600 px-3 py-2.5 text-sm font-bold text-white transition hover:bg-blue-500 disabled:cursor-wait disabled:opacity-60"
+                              >
+                                {recorrido.ruta ? 'Continuar recorrido' : 'Calculando la ruta…'}
+                              </button>
+                            )
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => recorrido.terminarEntrega(entrega)}
+                            disabled={recorrido.enviando || (recorrido.esActiva(entrega) && !recorrido.enDestino)}
+                            title={recorrido.enDestino ? undefined : 'Se habilita al llegar al punto de entrega'}
+                            className="mt-3 w-full rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-400/30 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {recorrido.esActiva(entrega) && !recorrido.enDestino
+                              ? 'Marcar como entregado (al llegar)'
+                              : 'Marcar como entregado'}
+                          </button>
+                        </>
                       )}
                     </li>
                   )

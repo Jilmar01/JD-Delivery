@@ -114,3 +114,23 @@ export async function obtenerMisEntregas(token) {
 
   return resultado.data
 }
+
+/** Todas las entregas (solo ADMIN): repartidor, estado y tiempos, para el dashboard de pedidos. */
+export async function obtenerTodasLasEntregas(token) {
+  let respuesta
+  try {
+    respuesta = await fetch(`${API_URL}/api/deliveries`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  } catch {
+    throw new Error('No pudimos consultar las entregas. Revisa tu conexión.')
+  }
+
+  const resultado = await respuesta.json().catch(() => null)
+
+  if (!respuesta.ok || !resultado?.success || !Array.isArray(resultado.data)) {
+    throw new Error(mensajePorEstado(respuesta.status, 'El servicio de entregas'))
+  }
+
+  return resultado.data
+}

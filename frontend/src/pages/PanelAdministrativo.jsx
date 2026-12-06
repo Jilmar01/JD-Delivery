@@ -10,6 +10,7 @@ import { obtenerEntregasPorPedidos } from '../services/entregasService'
 import { formatoDuracion } from '../utils/tiempo'
 import { etiquetaEstado } from '../utils/estados'
 import { useNombres } from '../hooks/useNombres'
+import DashboardPedidos from '../components/DashboardPedidos'
 
 const ESTADOS = [
   'PENDIENTE',
@@ -360,6 +361,10 @@ function PanelAdministrativo({ usuario }) {
         >
           {error}
         </p>
+      )}
+
+      {pedidos.length > 0 && (
+        <DashboardPedidos pedidos={pedidos} token={usuario.demo ? undefined : usuario.token} />
       )}
 
       <section id="pedidos-admin" className="scroll-mt-28 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-200/60">

@@ -10,7 +10,7 @@ Esta plataforma logística está construida sobre una arquitectura distribuida q
 * **Gestión Dinámica de Rutas:** Asignación inteligente de entregas basada en la ubicación actual y la disponibilidad de la flota de repartidores.
 * **Sincronización en Tiempo Real:** Actualización constante de estados para mantener informados a todos los actores de la cadena logística (cliente final, repartidor y centro de distribución).
 * **Alta Disponibilidad:** Arquitectura distribuida pensada para ser tolerante a fallos y mantener la continuidad del negocio.
-* **Observabilidad:** Logs centralizados con winston/morgan, Loki y Grafana.
+* **Observabilidad:** Logs centralizados con winston/morgan y un panel de Monitoreo para el administrador (estado de servicios, gráficos y logs en vivo).
 
 ## Arquitectura
 
@@ -56,10 +56,9 @@ Requiere Docker Desktop encendido.
 docker compose up --build
 ```
 
-Levanta PostgreSQL (las tablas se crean al arrancar cada servicio), los 6 microservicios, el frontend y el stack de logs. Variables opcionales en un `.env` junto al compose: `POSTGRES_PASSWORD` y `JWT_SECRET`.
+Levanta PostgreSQL (las tablas se crean al arrancar cada servicio), los 6 microservicios y el frontend. Variables opcionales en un `.env` junto al compose: `POSTGRES_PASSWORD` y `JWT_SECRET`.
 
 - Aplicación: http://localhost:5173
-- Grafana: http://localhost:3030 (admin / admin)
 
 ### Opción B: Windows sin Docker
 
@@ -80,12 +79,22 @@ La primera vez pide usuario, contraseña, host y puerto de PostgreSQL y genera l
 ```bash
 cd backend/socket-service    && npm test   # cercanía, ofertas y asignación atómica
 cd backend/delivery-service  && npm test   # autenticación y autorización por rol
-cd backend/websocket-service && npm test   # JWT interno y autenticación de Socket.IO
+cd backend/websocket-service && npm test   # JWT interno, Socket.IO y lectura/estadísticas de logs
 ```
 
 ## Logs y observabilidad (Lab 4)
 
-Cada servicio escribe con winston en `logs/<servicio>/` (rotación diaria, `error.log` aparte) y registra las peticiones HTTP con morgan. Los servicios HTTP exponen `GET /logs/resumen` con la cantidad de entradas por nivel. Detalle y consultas de ejemplo en [monitoring/README.md](monitoring/README.md).
+Cada servicio escribe con winston en `logs/<servicio>/` (rotación diaria, `error.log` aparte) y registra las peticiones HTTP con morgan. Los servicios HTTP exponen `GET /logs/resumen` con la cantidad de entradas por nivel.
+
+**Panel de Monitoreo** (menú *Monitoreo* del administrador): `websocket-service` lee la carpeta `logs/` de todos los servicios y ofrece, solo para ADMIN:
+
+| Endpoint | Qué devuelve |
+|---|---|
+| `GET /api/monitoring/health` | Estado de cada servicio (responde o no, latencia) |
+| `GET /api/monitoring/stats?minutes=60` | Logs por intervalo y nivel, errores y tiempo medio por servicio, respuestas HTTP por clase |
+| `GET /api/monitoring/logs?service=&level=&q=&minutes=&limit=` | Logs filtrados, los más recientes primero |
+
+Los logs nuevos llegan en vivo al panel por Socket.IO (evento `LOG_ENTRIES`).
 
 ## Equipo de Desarrollo
 

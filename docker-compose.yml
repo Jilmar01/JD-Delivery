@@ -1,12 +1,8 @@
 # J&D Delivery: todo el sistema con un solo comando:  docker compose up --build
 #
 #   Frontend      http://localhost:5173
-#   Grafana       http://localhost:3030  (admin / admin)
 #
 # Variables opcionales (archivo .env junto a este): POSTGRES_PASSWORD, JWT_SECRET
-
-include:
-  - monitoring/docker-compose.yml   # Loki + Promtail + Grafana (lee ./logs)
 
 x-backend: &backend
   restart: unless-stopped
@@ -110,9 +106,12 @@ services:
       ORDER_SERVICE_URL: http://order-service:3001
       DELIVERY_SERVICE_URL: http://delivery-service:3002
       SOCKET_SERVICE_URL: tcp://socket-service:1234
-      LOG_DIR: /logs
+      AUTH_SERVICE_URL: http://auth-service:3003
+      NOTIFICATION_SERVICE_URL: http://notification-service:3004
+      LOG_DIR: /logs/websocket-service
+      LOGS_ROOT: /logs   # el panel de Monitoreo lee los logs de todos los servicios
     volumes:
-      - ./logs/websocket-service:/logs
+      - ./logs:/logs
     ports:
       - "4321:4321"
 

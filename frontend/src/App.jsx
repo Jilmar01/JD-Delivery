@@ -5,6 +5,7 @@ import EncabezadoApp from './components/EncabezadoApp'
 import PortalCliente from './components/PortalCliente'
 import PanelRepartidor from './components/PanelRepartidor'
 import PanelAdministrativo from './pages/PanelAdministrativo'
+import PanelMonitoreo from './pages/PanelMonitoreo'
 
 // Todas las rutas autenticadas usan la interfaz clara.
 const CLARO = ['CLIENTE', 'REPARTIDOR', 'ADMIN']
@@ -62,7 +63,9 @@ function VistaPorRol({
         />
       )
     case 'ADMIN':
-      return <PanelAdministrativo usuario={usuario} />
+      return headerSection === 'monitoreo' && usuario.token
+        ? <PanelMonitoreo usuario={usuario} />
+        : <PanelAdministrativo usuario={usuario} />
     default:
       return (
         <main className="mx-auto max-w-6xl px-5 py-10 sm:px-8">
@@ -108,7 +111,7 @@ function App() {
   useEffect(() => {
     setSeccionHeader(
       usuario?.rol === 'ADMIN'
-        ? 'dashboard'
+        ? 'pedidos-admin'
         : usuario?.rol === 'REPARTIDOR'
           ? 'panel'
           : 'inicio'

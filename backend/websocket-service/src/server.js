@@ -14,6 +14,10 @@ import { createLocationService } from './services/location.service.js';
 
 import { createOrderHandler } from './handlers/order.handler.js';
 import defaultRoutes, { notFoundHandler } from './routes/default.routes.js';
+import { createMonitoringRoutes } from './routes/monitoring.routes.js';
+import { createLogStore } from './monitoring/log-store.js';
+import { createHealthService } from './monitoring/health.service.js';
+import { ADMIN_EVENTS, ADMIN_ROOM } from './protocols/message.types.js';
 import jwt from 'jsonwebtoken';
 import {
   getPendingOrderSearch,
@@ -87,6 +91,18 @@ const tcpClient = createTcpClient({
 });
 
 app.set('tcpClient', tcpClient);
+
+// Panel de Monitoreo del administrador: logs de todos los servicios y su estado.
+const logStore = createLogStore();
+logStore.start();
+app.use(
+  '/api/monitoring',
+  createMonitoringRoutes({
+    env,
+    logStore,
+    healthService: createHealthService({ env, tcpClient })
+  })
+);
 app.use(defaultRoutes);
 app.use(notFoundHandler);
 
@@ -105,6 +121,11 @@ const orderHandler = createOrderHandler({
   notificationService,
   tcpClient,
   env
+});
+
+// Cada log nuevo de cualquier servicio llega en vivo a los administradores conectados.
+logStore.onEntries((entries) => {
+  io.to(ADMIN_ROOM).emit(ADMIN_EVENTS.LOG_ENTRIES, entries);
 });
 
 tcpClient.setMessageHandler((message) => {

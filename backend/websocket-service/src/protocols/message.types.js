@@ -14,7 +14,8 @@ export const CUSTOMER_EVENTS = {
 
 export const ADMIN_EVENTS = {
   ORDER_CREATED: 'ORDER_CREATED',
-  ORDER_UPDATED: 'ORDER_UPDATED'
+  ORDER_UPDATED: 'ORDER_UPDATED',
+  LOG_ENTRIES: 'LOG_ENTRIES'
 };
 
 export const ADMIN_ROOM = 'administrators:orders';

@@ -12,8 +12,8 @@ const NAVEGACION = {
     { id: 'entregas', etiqueta: 'Mis entregas', destino: 'entregas-repartidor' },
   ],
   ADMIN: [
-    { id: 'dashboard', etiqueta: 'Dashboard', destino: 'dashboard-admin' },
     { id: 'pedidos-admin', etiqueta: 'Pedidos', destino: 'pedidos-admin' },
+    { id: 'monitoreo', etiqueta: 'Monitoreo' },
   ],
 }
 

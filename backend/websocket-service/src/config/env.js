@@ -19,5 +19,7 @@ export const env = {
   jwtSecret: required('JWT_SECRET'),
   deliveryServiceUrl: required('DELIVERY_SERVICE_URL'),
   orderServiceUrl: withDefault('ORDER_SERVICE_URL', 'http://localhost:3001'),
+  authServiceUrl: withDefault('AUTH_SERVICE_URL', 'http://localhost:3003'),
+  notificationServiceUrl: withDefault('NOTIFICATION_SERVICE_URL', 'http://localhost:3004'),
   socketServiceUrl: required('SOCKET_SERVICE_URL')
 };

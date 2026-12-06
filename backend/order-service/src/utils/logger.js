@@ -4,8 +4,9 @@
 //  - logs/<servicio>/application-YYYY-MM-DD.log  (rotación diaria, gz, 20 MB, 10 días)
 //  - logs/<servicio>/error.log                   (solo errores, incluye excepciones no controladas)
 //
-// Los logs se guardan en JD-Delivery/logs/<servicio>/ y Promtail los envía a Loki
-// (ver /monitoring). Se puede cambiar el directorio con LOG_DIR y el nivel con LOG_LEVEL.
+// Los logs se guardan en JD-Delivery/logs/<servicio>/ y el panel de Monitoreo del
+// administrador los muestra (websocket-service los lee). Se puede cambiar el directorio
+// con LOG_DIR y el nivel con LOG_LEVEL.
 //
 // API compatible con console: logger.info("mensaje", objetoOError, ...).
 

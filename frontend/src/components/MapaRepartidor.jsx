@@ -12,6 +12,8 @@ import markerIcon from 'leaflet/dist/images/marker-icon.png'
 import markerIconRetina from 'leaflet/dist/images/marker-icon-2x.png'
 import markerShadow from 'leaflet/dist/images/marker-shadow.png'
 import 'leaflet/dist/leaflet.css'
+import { InfoRuta, TrazoRuta } from './RutaMapa'
+import MarcadorAnimado from './MarcadorAnimado'
 
 const iconoRepartidor = L.icon({
   iconUrl: markerIcon,
@@ -58,7 +60,7 @@ function ClicEnMapa({ alMover }) {
  * Mapa del repartidor: su posición (se puede arrastrar o tocar el mapa para moverla),
  * el local de salida y el punto de entrega de las ofertas y entregas activas.
  */
-function MapaRepartidor({ posicion, alMover, ofertas, entregas }) {
+function MapaRepartidor({ posicion, alMover, ofertas, entregas, recorrido }) {
   const locales = new Map()
   for (const oferta of ofertas) {
     if (Number.isFinite(oferta.lat) && Number.isFinite(oferta.lng)) {
@@ -69,6 +71,9 @@ function MapaRepartidor({ posicion, alMover, ofertas, entregas }) {
   const puntosEntrega = [...ofertas, ...entregas].filter(
     (p) => Number.isFinite(p.entregaLat) && Number.isFinite(p.entregaLng)
   )
+
+  // Ruta y recorrido de la entrega en curso (calculados en el panel: useEntregaEnRuta)
+  const { entregaActiva, ruta, camino } = recorrido
 
   return (
     <div className="relative isolate z-0 h-80 w-full overflow-hidden rounded-2xl border border-slate-200 sm:h-[28rem]">
@@ -84,20 +89,16 @@ function MapaRepartidor({ posicion, alMover, ofertas, entregas }) {
         />
         <ClicEnMapa alMover={alMover} />
         <Centrar posicion={posicion} />
+        <TrazoRuta ruta={ruta} />
 
-        <Marker
-          position={[posicion.lat, posicion.lng]}
-          icon={iconoRepartidor}
-          draggable
-          eventHandlers={{
-            dragend(event) {
-              const { lat, lng } = event.target.getLatLng()
-              alMover({ lat, lng })
-            },
-          }}
-        >
-          <Popup>Tu posición. Arrástrala o toca el mapa para moverla.</Popup>
-        </Marker>
+        <MarcadorAnimado
+          posicion={posicion}
+          icono={iconoRepartidor}
+          camino={camino}
+          arrastrable
+          alSoltar={alMover}
+          popup="Tu posición. Arrástrala o toca el mapa para moverla."
+        />
 
         {[...locales.values()].map((oferta) => (
           <Marker
@@ -122,6 +123,31 @@ function MapaRepartidor({ posicion, alMover, ofertas, entregas }) {
           </Marker>
         ))}
       </MapContainer>
+
+      {entregaActiva && (
+        <InfoRuta
+          ruta={recorrido.ruta}
+          estado={recorrido.estadoRuta}
+          reintentar={recorrido.reintentar}
+          texto={recorrido.simulando ? `🛵 En camino a la entrega #${entregaActiva.pedidoId}` : `Hasta la entrega #${entregaActiva.pedidoId}`}
+        />
+      )}
+
+      {entregaActiva && recorrido.enDestino && (
+        <div className="absolute inset-x-3 bottom-3 z-[1000] flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/95 px-4 py-3 shadow">
+          <p className="text-sm font-semibold text-emerald-900">
+            📍 Llegaste al punto de entrega del pedido #{entregaActiva.pedidoId}
+          </p>
+          <button
+            type="button"
+            onClick={() => recorrido.terminarEntrega(entregaActiva)}
+            disabled={recorrido.enviando}
+            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-60"
+          >
+            {recorrido.enviando ? 'Terminando…' : '✓ Marcar como entregado'}
+          </button>
+        </div>
+      )}
     </div>
   )
 }
