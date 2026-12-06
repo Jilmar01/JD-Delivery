@@ -21,7 +21,20 @@ const ESTADOS = [
 ]
 
 const FILTROS = ['TODOS', ...ESTADOS]
+const ETIQUETAS_FILTRO = {
+  TODOS: 'Todos',
+  PENDIENTE: 'Pendiente',
+  CONFIRMADO: 'Confirmado',
+  EN_PREPARACION: 'En preparación',
+  EN_CAMINO: 'En camino',
+  ENTREGADO: 'Entregado',
+  CANCELADO: 'Cancelado',
+}
+const EN_PROCESO = ['CONFIRMADO', 'EN_PREPARACION', 'EN_CAMINO']
 const TAMANO_PAGINA = 5
+// Order Service devuelve la lista completa: se carga una vez y se filtra/pagina aquí,
+// así el filtro y los contadores abarcan todos los pedidos y no solo la página visible.
+const LIMITE_CARGA = 1000
 
 function colorEstadoAdmin(estado) {
   const colores = {
@@ -75,10 +88,6 @@ function PanelAdministrativo({ usuario }) {
   const [filtro, setFiltro] = useState('TODOS')
   const [paginaActual, setPaginaActual] = useState(0)
   const [cargando, setCargando] = useState(true)
-  const [cargandoMas, setCargandoMas] = useState(false)
-  const [totalPedidos, setTotalPedidos] = useState(null)
-  const [offsetSiguiente, setOffsetSiguiente] = useState(0)
-  const [hayMasPedidos, setHayMasPedidos] = useState(false)
   const [error, setError] = useState('')
   const [estadoSocket, setEstadoSocket] = useState(
     usuario.demo ? 'demo' : 'conectando'
@@ -117,8 +126,6 @@ function PanelAdministrativo({ usuario }) {
     let socket
     let inicioSocket
     let versionEventos = 0
-    let pedidosCreadosDuranteCarga = 0
-    let cargaInicialCompleta = false
     const token = usuario.demo ? undefined : usuario.token
 
     async function cargarPedidos() {
@@ -126,37 +133,21 @@ function PanelAdministrativo({ usuario }) {
 
       try {
         const pagina = usuario.demo
-          ? await obtenerPaginaPedidosParaVistaPrevia(0, TAMANO_PAGINA)
-          : await obtenerPaginaPedidosAdministrativos(
-              token,
-              0,
-              TAMANO_PAGINA
-            )
+          ? await obtenerPaginaPedidosParaVistaPrevia(0, LIMITE_CARGA)
+          : await obtenerPaginaPedidosAdministrativos(token, 0, LIMITE_CARGA)
 
-        cargaInicialCompleta = true
         if (!desmontado) {
           setPedidos((anteriores) => {
             if (versionInicial === versionEventos) return pagina.data
 
+            // Llegaron eventos en vivo durante la carga: se conservan sus versiones.
             const idsActuales = new Set(anteriores.map((pedido) => pedido.id))
             return [
               ...anteriores,
               ...pagina.data.filter((pedido) => !idsActuales.has(pedido.id)),
             ]
           })
-          setTotalPedidos(
-            pagina.total === null
-              ? null
-              : pagina.total + pedidosCreadosDuranteCarga
-          )
-          setOffsetSiguiente(pagina.data.length)
-          setHayMasPedidos(
-            pagina.total === null
-              ? pagina.data.length === TAMANO_PAGINA
-              : pagina.data.length < pagina.total
-          )
           setError('')
-          void cargarEntregas(pagina.data)
         }
       } catch (err) {
         if (!desmontado) {
@@ -183,16 +174,12 @@ function PanelAdministrativo({ usuario }) {
       try {
         const pedidoActualizado = normalizarEventoPedido(datos.datos || datos)
         versionEventos += 1
-        if (tipo === 'ORDER_CREATED') pedidosCreadosDuranteCarga += 1
         setPedidos((anteriores) => {
           const yaExiste = anteriores.some((pedido) => pedido.id === pedidoActualizado.id)
           return yaExiste
             ? anteriores.map((pedido) => pedido.id === pedidoActualizado.id ? pedidoActualizado : pedido)
             : [pedidoActualizado, ...anteriores]
         })
-        if (tipo === 'ORDER_CREATED' && cargaInicialCompleta) {
-          setTotalPedidos((total) => total === null ? null : total + 1)
-        }
         void cargarEntregas([pedidoActualizado])
         setError('')
       } catch (err) {
@@ -236,22 +223,11 @@ function PanelAdministrativo({ usuario }) {
 
     try {
       const pagina = usuario.demo
-        ? await obtenerPaginaPedidosParaVistaPrevia(0, TAMANO_PAGINA)
-        : await obtenerPaginaPedidosAdministrativos(
-            usuario.token,
-            0,
-            TAMANO_PAGINA
-          )
+        ? await obtenerPaginaPedidosParaVistaPrevia(0, LIMITE_CARGA)
+        : await obtenerPaginaPedidosAdministrativos(usuario.token, 0, LIMITE_CARGA)
       setPedidos(pagina.data)
-      setTotalPedidos(pagina.total)
-      setOffsetSiguiente(pagina.data.length)
-      setHayMasPedidos(
-        pagina.total === null
-          ? pagina.data.length === TAMANO_PAGINA
-          : pagina.data.length < pagina.total
-      )
+      setEntregas({})
       setError('')
-      void cargarEntregas(pagina.data)
     } catch (err) {
       setError(err.message || 'No se pudieron cargar los pedidos.')
     } finally {
@@ -259,84 +235,53 @@ function PanelAdministrativo({ usuario }) {
     }
   }
 
-  async function cargarMasPedidos() {
-    if (cargandoMas) {
-      return
-    }
-
-    const siguientePaginaYaCargada =
-      (paginaActual + 1) * TAMANO_PAGINA < pedidos.length
-
-    if (siguientePaginaYaCargada) {
-      setPaginaActual((pagina) => pagina + 1)
-      return
-    }
-
-    if (!hayMasPedidos) {
-      return
-    }
-
-    setCargandoMas(true)
-
-    try {
-      const pagina = usuario.demo
-        ? await obtenerPaginaPedidosParaVistaPrevia(
-            offsetSiguiente,
-            TAMANO_PAGINA
-          )
-        : await obtenerPaginaPedidosAdministrativos(
-            usuario.token,
-            offsetSiguiente,
-            TAMANO_PAGINA
-          )
-
-      setPedidos((anteriores) => {
-        const idsExistentes = new Set(anteriores.map((pedido) => pedido.id))
-        return [
-          ...anteriores,
-          ...pagina.data.filter((pedido) => !idsExistentes.has(pedido.id)),
-        ]
-      })
-      void cargarEntregas(pagina.data)
-      if (pagina.data.length > 0) {
-        setPaginaActual((pagina) => pagina + 1)
-      }
-      setOffsetSiguiente((offset) => offset + pagina.data.length)
-      if (pagina.total !== null) {
-        setTotalPedidos(pagina.total)
-        setHayMasPedidos(offsetSiguiente + pagina.data.length < pagina.total)
-      } else {
-        setHayMasPedidos(pagina.data.length === TAMANO_PAGINA)
-      }
-      setError('')
-    } catch (err) {
-      setError(err.message || 'No se pudieron cargar más pedidos.')
-    } finally {
-      setCargandoMas(false)
-    }
-  }
-
+  const conteo = (estados) =>
+    pedidos.filter((pedido) => estados.includes(pedido.estado)).length
   const pedidosVisibles =
     filtro === 'TODOS'
       ? pedidos
       : pedidos.filter((pedido) => pedido.estado === filtro)
+  const totalPaginas = Math.max(1, Math.ceil(pedidosVisibles.length / TAMANO_PAGINA))
+  const pagina = Math.min(paginaActual, totalPaginas - 1)
+  const pedidosDeLaPagina = pedidosVisibles.slice(
+    pagina * TAMANO_PAGINA,
+    (pagina + 1) * TAMANO_PAGINA
+  )
+
+  // Las entregas (repartidor y tiempos) se consultan solo para la página visible.
+  const idsSinEntrega = pedidosDeLaPagina
+    .filter((pedido) => !entregas[pedido.id])
+    .map((pedido) => pedido.id)
+    .join(',')
+  useEffect(() => {
+    if (!idsSinEntrega) return undefined
+
+    let cancelado = false
+    obtenerEntregasPorPedidos(
+      idsSinEntrega.split(',').map((id) => ({ id: Number(id) })),
+      usuario.demo ? undefined : usuario.token
+    ).then((resultados) => {
+      if (cancelado) return
+      setEntregas((anteriores) => ({
+        ...anteriores,
+        ...Object.fromEntries(resultados.map((r) => [r.orderId, r])),
+      }))
+    })
+
+    return () => {
+      cancelado = true
+    }
+  }, [idsSinEntrega, usuario.demo, usuario.token])
+
   const nombresUsuarios = useNombres(
     [
-      ...pedidos.map((p) => p.cliente),
-      ...Object.values(entregas).map((e) => (e?.status === 'loaded' ? e.data.courierId : null)),
+      ...pedidosDeLaPagina.map((p) => p.cliente),
+      ...pedidosDeLaPagina.map((p) =>
+        entregas[p.id]?.status === 'loaded' ? entregas[p.id].data.courierId : null
+      ),
     ],
     usuario.demo ? undefined : usuario.token
   )
-  const pedidosDeLaPagina = pedidosVisibles.slice(
-    paginaActual * TAMANO_PAGINA,
-    (paginaActual + 1) * TAMANO_PAGINA
-  )
-  const pendientes = pedidos.filter((pedido) => pedido.estado === 'PENDIENTE')
-  const enProceso = pedidos.filter(
-    (pedido) =>
-      ['CONFIRMADO', 'EN_PREPARACION', 'EN_CAMINO'].includes(pedido.estado)
-  )
-  const entregados = pedidos.filter((pedido) => pedido.estado === 'ENTREGADO')
   return (
     <main className="mx-auto max-w-7xl space-y-7 px-5 py-8 text-slate-900 sm:px-8 sm:py-10">
       <section id="dashboard-admin" className="scroll-mt-28 relative overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-r from-white via-white to-blue-50 p-6 shadow-sm sm:p-8">
@@ -389,16 +334,14 @@ function PanelAdministrativo({ usuario }) {
 
       <section
         aria-label="Resumen de pedidos"
-        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        className="grid gap-4 sm:grid-cols-3 xl:grid-cols-5"
       >
         {[
-          {
-            etiqueta: 'Total de pedidos',
-            valor: totalPedidos ?? pedidos.length,
-          },
-          { etiqueta: 'Pendientes cargados', valor: pendientes.length },
-          { etiqueta: 'En proceso cargados', valor: enProceso.length },
-          { etiqueta: 'Entregados cargados', valor: entregados.length },
+          { etiqueta: 'Total de pedidos', valor: pedidos.length },
+          { etiqueta: 'Pendientes', valor: conteo(['PENDIENTE']) },
+          { etiqueta: 'En proceso', valor: conteo(EN_PROCESO) },
+          { etiqueta: 'Entregados', valor: conteo(['ENTREGADO']) },
+          { etiqueta: 'Cancelados', valor: conteo(['CANCELADO']) },
         ].map((dato) => (
           <article
             key={dato.etiqueta}
@@ -444,7 +387,8 @@ function PanelAdministrativo({ usuario }) {
               >
                 {FILTROS.map((estado) => (
                   <option key={estado} value={estado}>
-                    {estado === 'TODOS' ? 'Todos' : etiquetaEstado(estado)}
+                    {ETIQUETAS_FILTRO[estado]} (
+                    {estado === 'TODOS' ? pedidos.length : conteo([estado])})
                   </option>
                 ))}
               </select>
@@ -453,7 +397,7 @@ function PanelAdministrativo({ usuario }) {
             <button
               type="button"
               onClick={recargarPedidos}
-              disabled={cargando || cargandoMas}
+              disabled={cargando}
               className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800 disabled:cursor-wait disabled:opacity-60"
             >
               {cargando ? 'Cargando…' : 'Actualizar'}
@@ -500,7 +444,7 @@ function PanelAdministrativo({ usuario }) {
                   <td colSpan="7" className="px-5 py-12 text-center text-slate-500">
                     {pedidos.length === 0
                       ? 'Todavía no hay pedidos registrados.'
-                      : 'No hay pedidos para este estado.'}
+                      : `No hay pedidos en estado "${ETIQUETAS_FILTRO[filtro]}".`}
                   </td>
                 </tr>
               ) : (
@@ -558,22 +502,20 @@ function PanelAdministrativo({ usuario }) {
         </div>
 
         <div className="border-t border-slate-200 px-5 py-3 text-xs text-slate-500 sm:px-7">
-          Mostrando {pedidosDeLaPagina.length} pedidos en esta página
-          {totalPedidos !== null ? ` de ${totalPedidos}` : ''} · El estado y
-          las horas se actualizan en vivo.
+          Mostrando {pedidosDeLaPagina.length} de {pedidosVisibles.length}
+          {filtro === 'TODOS' ? ' pedidos' : ` pedidos en estado "${ETIQUETAS_FILTRO[filtro]}"`} · El
+          estado y las horas se actualizan en vivo.
         </div>
 
-        {(paginaActual > 0 ||
-          hayMasPedidos ||
-          (paginaActual + 1) * TAMANO_PAGINA < pedidos.length) && (
+        {totalPaginas > 1 && (
           <nav
             aria-label="Paginación de pedidos"
             className="flex items-center justify-center gap-3 border-t border-slate-200 px-5 py-4"
           >
             <button
               type="button"
-              onClick={() => setPaginaActual((pagina) => Math.max(0, pagina - 1))}
-              disabled={paginaActual === 0 || cargando || cargandoMas}
+              onClick={() => setPaginaActual(Math.max(0, pagina - 1))}
+              disabled={pagina === 0 || cargando}
               aria-label="Ver pedidos anteriores"
               title="Ver pedidos anteriores"
               className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-300 bg-white text-lg font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800 disabled:cursor-not-allowed disabled:opacity-40"
@@ -581,17 +523,12 @@ function PanelAdministrativo({ usuario }) {
               <span aria-hidden="true">&lt;</span>
             </button>
             <span className="min-w-20 text-center text-xs text-slate-500">
-              Página {paginaActual + 1}
+              Página {pagina + 1} de {totalPaginas}
             </span>
             <button
               type="button"
-              onClick={cargarMasPedidos}
-              disabled={
-                cargandoMas ||
-                cargando ||
-                (!hayMasPedidos &&
-                  (paginaActual + 1) * TAMANO_PAGINA >= pedidos.length)
-              }
+              onClick={() => setPaginaActual(Math.min(totalPaginas - 1, pagina + 1))}
+              disabled={pagina >= totalPaginas - 1 || cargando}
               aria-label="Ver siguientes pedidos"
               title="Ver siguientes pedidos"
               className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-300 bg-white text-lg font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800 disabled:cursor-not-allowed disabled:opacity-40"

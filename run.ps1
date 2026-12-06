@@ -66,7 +66,13 @@ foreach ($s in $Services) {
 
   $text = Get-Content $example -Raw
   if ($s.Db) {
-    $url  = "postgresql://$($cfg.User):$($cfg.Pass)@$($cfg.Host):$($cfg.Port)/$($s.Db)?schema=public"
+    # Con -Reconfigure se conserva el nombre de base que ya tenia el .env (p. ej. auth_service)
+    $db = $s.Db
+    if (Test-Path $envFile) {
+      $actual = Select-String -Path $envFile -Pattern '^DATABASE_URL=.*/([^/?"]+)\?' | Select-Object -First 1
+      if ($actual) { $db = $actual.Matches[0].Groups[1].Value }
+    }
+    $url  = "postgresql://$($cfg.User):$($cfg.Pass)@$($cfg.Host):$($cfg.Port)/$($db)?schema=public"
     $text = $text -replace '(?m)^DATABASE_URL=.*$', "DATABASE_URL=`"$url`""
   }
   $text = $text -replace '(?m)^JWT_SECRET=.*$', "JWT_SECRET=$($cfg.Jwt)"
