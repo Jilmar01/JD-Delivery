@@ -1,23 +1,32 @@
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { io } from 'socket.io-client'
 import FormularioPedido from './FormularioPedido'
 import ListaPedidos from './ListaPedidos'
 import PedidoEnCurso from './PedidoEnCurso'
 import { useNombres } from '../hooks/useNombres'
 import ModalPago from './ModalPago'
+import CarritoLateral from './CarritoLateral'
 import { agregarTiemposDeEntrega } from '../services/entregasService'
 import { cancelarPedido, crearPedido, obtenerPedidosCliente } from '../services/pedidosService'
 import { CATEGORIAS, COMIDAS_DEMO, formatoMoneda } from '../utils/catalogo'
 import { useCatalogo } from '../hooks/useCatalogo'
-import pizza from '../assets/images/pizza.jpg'
 
-// Secciones del encabezado: a qué pestaña pertenecen y a qué parte de la página se desplaza
-const DESTINOS_SECCION = {
-  inicio: { pestana: 'inicio', id: 'portal-inicio' },
-  pedidos: { pestana: 'inicio', id: 'mis-pedidos' },
-  historial: { pestana: 'historial', id: 'historial' },
-  ubicacion: { pestana: 'inicio', id: 'crear-pedido' },
+// Cada opción del encabezado es una vista propia del portal
+const VISTAS = ['inicio', 'pedidos', 'historial', 'ubicacion']
+
+// Título de cada vista del portal
+function EncabezadoVista({ antetitulo, titulo, detalle, children }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">{antetitulo}</p>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">{titulo}</h1>
+        {detalle && <p className="mt-1 text-sm text-slate-500">{detalle}</p>}
+      </div>
+      {children}
+    </div>
+  )
 }
 
 function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSectionChange }) {
@@ -34,32 +43,22 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
-  const [pestana, setPestana] = useState(() => DESTINOS_SECCION[headerSection]?.pestana ?? 'inicio')
   const [categoriaActiva, setCategoriaActiva] = useState('todas')
   const [pagoAbierto, setPagoAbierto] = useState(false)
   const [errorPago, setErrorPago] = useState('')
-  // Con un pedido en progreso el formulario (y su mapa) se pliega: un solo mapa en pantalla
-  const [formularioAbierto, setFormularioAbierto] = useState(false)
+  const [carritoAbierto, setCarritoAbierto] = useState(false)
   const customerId = String(usuario.id ?? '')
   const sinSesion = !usuario.token || !customerId
 
-  // Al elegir una sección en el encabezado: se cambia de pestaña (durante el render)
-  // y luego se desplaza hasta la sección (efecto)
-  const [seccionAnterior, setSeccionAnterior] = useState(headerSection)
-  if (seccionAnterior !== headerSection) {
-    setSeccionAnterior(headerSection)
-    if (DESTINOS_SECCION[headerSection]) setPestana(DESTINOS_SECCION[headerSection].pestana)
-  }
+  // La vista la decide el encabezado (Inicio, Mis pedidos, Historial, Ubicación de entrega)
+  const vista = VISTAS.includes(headerSection) ? headerSection : 'inicio'
+  const irA = (destino) => onHeaderSectionChange?.(destino)
+  const cerrarCarrito = useCallback(() => setCarritoAbierto(false), [])
 
+  // Cada vista empieza arriba
   useEffect(() => {
-    const destino = DESTINOS_SECCION[headerSection]
-    if (!destino) return undefined
-
-    const frame = window.requestAnimationFrame(() => {
-      document.getElementById(destino.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    })
-    return () => window.cancelAnimationFrame(frame)
-  }, [headerSection])
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [vista])
 
   function cambiarCantidad(comida, cambio) {
     setError('')
@@ -273,6 +272,7 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
       return
     }
 
+    setCarritoAbierto(false)
     setPagoAbierto(true)
   }
 
@@ -294,16 +294,12 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
         },
         usuario.token
       )
-      // El pedido aparece de inmediato en "Tu pedido en progreso", con su mapa de búsqueda
+      // El pedido aparece de inmediato en "Mis pedidos", con su mapa de búsqueda.
+      // La dirección se conserva para el próximo pedido.
       setPedidos((actuales) => [pedido, ...actuales.filter((p) => Number(p.id) !== Number(pedido.id))])
-      setFormularioAbierto(false)
-      window.requestAnimationFrame(() => {
-        document.getElementById('mis-pedidos')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      })
       setCantidadesCarrito({})
-      setDireccion('')
-      setUbicacion(null)
       setPagoAbierto(false)
+      irA('pedidos')
       setVersion((v) => v + 1)
     } catch (error) {
       setErrorPago(error.message || 'No se pudo registrar el pedido.')
@@ -389,162 +385,42 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
 
   const nombreCorto = usuario.nombre?.trim().split(/\s+/)[0] || 'cliente'
 
+  const cantidadEnCarrito = productosSeleccionados.reduce((n, p) => n + p.cantidad, 0)
+  const entregados = historial.filter((p) => p.estado === 'DELIVERED').length
+  const cancelados = historial.length - entregados
+
+  const avisoError = error && (
+    <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm leading-5 text-red-700">
+      {error}
+    </p>
+  )
+
+  const avisoSinSesion = (
+    <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+      No hay una sesión autenticada para consultar pedidos.
+    </p>
+  )
+
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
       <div className="mx-auto max-w-7xl space-y-8 px-4 py-7 sm:space-y-10 sm:px-8 sm:py-10">
-        <section id="portal-inicio" className="scroll-mt-28 relative isolate min-h-[320px] overflow-hidden rounded-3xl bg-[#07172D] shadow-xl shadow-blue-950/10 sm:min-h-[350px] lg:min-h-[390px]">
-          <div className="absolute inset-0 z-0 bg-gradient-to-br from-[#0B2A50] via-[#0B1D38] to-[#061226]" />
-          <img
-            src={pizza}
-            alt="Fotografía de referencia de pizza"
-            className="absolute inset-y-0 right-0 z-0 h-full w-full object-cover object-center opacity-55 sm:w-3/4 sm:opacity-70"
-          />
-          <div className="absolute inset-0 z-10 bg-gradient-to-r from-[#07172D] via-[#07172D]/90 to-[#07172D]/30 sm:to-transparent" />
-          <div className="relative z-20 flex min-h-[320px] flex-col justify-center p-6 sm:min-h-[350px] sm:p-10 lg:min-h-[390px] lg:p-14">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-300 sm:text-sm">
-              J&D Delivery
-            </p>
-            <h2 className="mt-3 max-w-xl text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
-              Hola, {nombreCorto}.
-              <br />
-              Algo rico está más cerca.
-            </h2>
-            <p className="mt-4 max-w-lg text-sm leading-6 text-blue-50/80 sm:text-base">
-              Explora opciones y organiza tu entrega desde un solo lugar.
-            </p>
-            <div className="mt-6 flex flex-wrap gap-2 text-xs font-medium text-white/90 sm:gap-3 sm:text-sm">
-              <span className="rounded-full border border-white/15 bg-white/10 px-3 py-2 backdrop-blur-sm">
-                Seguimiento de pedidos
-              </span>
-              <span className="rounded-full border border-white/15 bg-white/10 px-3 py-2 backdrop-blur-sm">
-                Entrega organizada
-              </span>
-            </div>
-            <a
-              href="#crear-pedido"
-              className="mt-7 inline-flex w-full items-center justify-center rounded-xl bg-blue-600 px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-blue-950/30 transition hover:-translate-y-0.5 hover:bg-blue-500 focus:outline-none focus:ring-4 focus:ring-blue-300/30 sm:w-fit"
-            >
-              Realizar un pedido
-            </a>
-          </div>
-        </section>
-
-        <nav
-          role="tablist"
-          aria-label="Secciones del portal"
-          className="flex w-full gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm shadow-slate-200/60 sm:w-fit"
-        >
-          {[
-            { id: 'inicio', texto: 'Pedir' },
-            { id: 'historial', texto: `Historial${historial.length ? ` (${historial.length})` : ''}` },
-          ].map((opcion) => (
-            <button
-              key={opcion.id}
-              type="button"
-              role="tab"
-              aria-selected={pestana === opcion.id}
-              onClick={() => {
-                setPestana(opcion.id)
-                onHeaderSectionChange?.(opcion.id === 'historial' ? 'historial' : 'inicio')
-              }}
-              className={`flex-1 rounded-xl px-6 py-2.5 text-sm font-semibold transition focus:outline-none focus:ring-4 focus:ring-blue-600/15 sm:flex-none ${
-                pestana === opcion.id
-                  ? 'bg-blue-700 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              {opcion.texto}
-            </button>
-          ))}
-        </nav>
-
-        {pestana === 'historial' ? (
-          <section
-            id="historial"
-            className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-200/70"
-          >
-            <div className="p-5 sm:p-7">
-              {cargando ? (
-                <p className="text-sm text-slate-500">Cargando pedidos...</p>
-              ) : sinSesion ? (
-                <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-                  No hay una sesión autenticada para consultar pedidos.
-                </p>
-              ) : (
-                <ListaPedidos
-                  pedidos={historial}
-                  nombreCliente={usuario.nombre}
-                  titulo="Historial de pedidos"
-                  subtitulo="Tus pedidos entregados y cancelados."
-                  mensajeVacio="Aún no tienes pedidos finalizados."
-                  detalleVacio="Cuando recibas o canceles un pedido aparecerá aquí."
-                />
-              )}
-            </div>
-          </section>
-        ) : (
+        {vista === 'inicio' && (
           <>
-        <section id="mis-pedidos" aria-labelledby="progreso-titulo" className="scroll-mt-28 space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">
-                Ahora mismo
-              </p>
-              <h2
-                id="progreso-titulo"
-                className="mt-1 text-xl font-bold tracking-tight text-slate-950 sm:text-2xl"
-              >
-                Tu pedido en progreso
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setPestana('historial')
-                onHeaderSectionChange?.('historial')
-              }}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-blue-800 shadow-sm transition hover:bg-blue-50 focus:outline-none focus:ring-4 focus:ring-blue-600/15"
+            <EncabezadoVista
+              antetitulo="J&D Delivery"
+              titulo={`Hola, ${nombreCorto}. ¿Qué se te antoja hoy?`}
+              detalle="Elige tus productos y ábrelos en el carrito para pedir."
             >
-              Ver historial{historial.length ? ` (${historial.length})` : ''}
-            </button>
-          </div>
-
-          {enProgreso.length > 0 ? (
-            enProgreso.map((pedido) => (
-              <PedidoEnCurso
-                key={pedido.id}
-                pedido={pedido}
-                asignacion={asignaciones[Number(pedido.id)]}
-                nombreRepartidor={nombreDeRepartidor(asignaciones[Number(pedido.id)]?.driverId)}
-                ubicacionRepartidor={ubicacionesRepartidor[Number(pedido.id)]}
-                sinRepartidor={pedido.searchStatus === 'NO_DRIVERS_AVAILABLE'}
-                alBuscarRepartidor={buscarRepartidorDeNuevo}
-                alCancelar={cancelarDesdeTarjeta}
-              />
-            ))
-          ) : (
-            <div className="flex flex-col items-center gap-4 rounded-3xl border border-dashed border-slate-300 bg-white p-6 text-center sm:flex-row sm:text-left">
-              <div className="flex -space-x-3">
-                {COMIDAS_DEMO.slice(0, 3).map((comida) => (
-                  <img
-                    key={comida.idLocal}
-                    src={comida.imagen}
-                    alt=""
-                    className="h-16 w-16 rounded-2xl object-cover ring-4 ring-white"
-                  />
-                ))}
-              </div>
-              <div>
-                <p className="font-semibold text-slate-900">
-                  {cargando ? 'Buscando tus pedidos…' : 'No tienes ningún pedido en progreso'}
-                </p>
-                <p className="mt-1 text-sm text-slate-500">
-                  Elige tu comida más abajo; tus pedidos anteriores están en la pestaña Historial.
-                </p>
-              </div>
-            </div>
-          )}
-        </section>
+              {enProgreso.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => irA('pedidos')}
+                  className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900 shadow-sm transition hover:bg-amber-100 focus:outline-none focus:ring-4 focus:ring-amber-500/20"
+                >
+                  Tienes {enProgreso.length} {enProgreso.length === 1 ? 'pedido' : 'pedidos'} en progreso →
+                </button>
+              )}
+            </EncabezadoVista>
 
         <section aria-labelledby="categorias-titulo" className="space-y-4">
           <div>
@@ -668,185 +544,183 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
             ))}
           </div>
 
-          <div
-            aria-live="polite"
-            className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/50 sm:p-6"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">Tu carrito</h3>
-                {catalogo.error ? (
-                  <p className="mt-1 text-xs leading-5 text-red-700">
-                    No se pudo cargar el catálogo: {catalogo.error}
-                  </p>
-                ) : (
-                  <p className="mt-1 text-xs leading-5 text-slate-500">
-                    Precios del catálogo. El envío se suma al total y es para tu repartidor.
-                  </p>
-                )}
-              </div>
-              <dl className="min-w-44 space-y-0.5 text-sm">
-                <div className="flex justify-between gap-6 text-slate-600">
-                  <dt>Productos</dt>
-                  <dd className="tabular-nums">{formatoMoneda.format(subtotalCarritoCentavos / 100)}</dd>
-                </div>
-                <div className="flex justify-between gap-6 text-slate-600">
-                  <dt>Envío</dt>
-                  <dd className="tabular-nums">{formatoMoneda.format(envioCentavos / 100)}</dd>
-                </div>
-                <div className="flex justify-between gap-6 text-lg font-bold text-slate-950">
-                  <dt>Total</dt>
-                  <dd className="tabular-nums">{formatoMoneda.format(totalCarritoCentavos / 100)}</dd>
-                </div>
-              </dl>
-            </div>
-            {productosSeleccionados.length === 0 ? (
-              <p className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-center text-sm text-slate-600">
-                Tu carrito está vacío. Agrega productos con el botón +.
-              </p>
+        </section>
+
+            {avisoError}
+          </>
+        )}
+
+        {vista === 'pedidos' && (
+          <section aria-labelledby="progreso-titulo" className="space-y-5">
+            <EncabezadoVista
+              antetitulo="Ahora mismo"
+              titulo={<span id="progreso-titulo">Mis pedidos en progreso</span>}
+              detalle="Sigue en el mapa la búsqueda del repartidor y el viaje de tu pedido."
+            />
+
+            {sinSesion ? (
+              avisoSinSesion
+            ) : enProgreso.length > 0 ? (
+              enProgreso.map((pedido) => (
+                <PedidoEnCurso
+                  key={pedido.id}
+                  pedido={pedido}
+                  asignacion={asignaciones[Number(pedido.id)]}
+                  nombreRepartidor={nombreDeRepartidor(asignaciones[Number(pedido.id)]?.driverId)}
+                  ubicacionRepartidor={ubicacionesRepartidor[Number(pedido.id)]}
+                  sinRepartidor={pedido.searchStatus === 'NO_DRIVERS_AVAILABLE'}
+                  alBuscarRepartidor={buscarRepartidorDeNuevo}
+                  alCancelar={cancelarDesdeTarjeta}
+                />
+              ))
             ) : (
-              <ul className="mt-4 divide-y divide-slate-100">
-                {productosSeleccionados.map((comida) => (
-                  <li
-                    key={comida.idLocal}
-                    className="flex items-center gap-3 py-3 text-sm"
-                  >
-                    <img src={comida.imagen} alt="" className="h-12 w-12 rounded-xl object-cover" />
-                    <span className="min-w-0 flex-1 truncate font-medium text-slate-800">
-                      {comida.nombre} × {comida.cantidad}
-                    </span>
-                    <span className="font-semibold text-slate-700">
-                      {formatoMoneda.format((Math.round(comida.precioDemo * 100) * comida.cantidad) / 100)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </section>
-
-        <section
-          aria-labelledby="promociones-titulo"
-          className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]"
-        >
-          <div className="relative overflow-hidden rounded-3xl border border-blue-100 bg-gradient-to-br from-white via-white to-blue-50 p-6 shadow-sm shadow-slate-200/70 sm:p-8">
-            <div className="absolute -right-10 -top-14 h-48 w-48 rounded-full bg-blue-200/40 blur-3xl" />
-            <div className="relative">
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">
-                Novedades
-              </p>
-              <h2
-                id="promociones-titulo"
-                className="mt-2 text-xl font-bold tracking-tight text-slate-950 sm:text-2xl"
-              >
-                Promociones
-              </h2>
-              <p className="mt-2 max-w-lg text-sm leading-6 text-slate-600">
-                Las promociones aparecerán aquí cuando haya ofertas disponibles.
-              </p>
-              <div className="mt-5 inline-flex items-center rounded-full border border-slate-200 bg-white/80 px-3 py-1.5 text-xs font-medium text-slate-500">
-                Sin promociones publicadas
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm shadow-slate-200/70 sm:p-8">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-500">
-                  Tu actividad
-                </p>
-                <h2 className="mt-2 text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">
-                  Tus pedidos
-                </h2>
-              </div>
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  className="h-5 w-5"
-                  aria-hidden="true"
+              <div className="flex flex-col items-center gap-4 rounded-3xl border border-dashed border-slate-300 bg-white p-6 text-center sm:flex-row sm:text-left">
+                <div className="flex -space-x-3">
+                  {COMIDAS_DEMO.slice(0, 3).map((comida) => (
+                    <img
+                      key={comida.idLocal}
+                      src={comida.imagen}
+                      alt=""
+                      className="h-16 w-16 rounded-2xl object-cover ring-4 ring-white"
+                    />
+                  ))}
+                </div>
+                <div className="flex-1">
+                  <p className="font-semibold text-slate-900">
+                    {cargando ? 'Buscando tus pedidos…' : 'No tienes ningún pedido en progreso'}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Cuando hagas un pedido lo verás aquí con su mapa de seguimiento.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => irA('inicio')}
+                  className="rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-600/20"
                 >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M4 5h16v15H4zM8 9h8M8 13h8M8 17h5"
-                  />
-                </svg>
-              </span>
-            </div>
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <div className="rounded-2xl bg-slate-50 p-4">
-                <p className="text-xs font-medium text-slate-500">Total</p>
-                <p className="mt-1 text-2xl font-bold text-slate-950">
-                  {pedidos.length}
-                </p>
+                  Ver productos
+                </button>
               </div>
-              <div className="rounded-2xl bg-amber-50 p-4">
-                <p className="text-xs font-medium text-amber-800">En progreso</p>
-                <p className="mt-1 text-2xl font-bold text-amber-700">
-                  {enProgreso.length}
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
+            )}
 
-        <section
-          id="crear-pedido"
-          className="scroll-mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-200/70"
-        >
-          <div className="border-b border-slate-100 px-5 py-5 sm:px-7">
-            <h2 className="text-lg font-bold tracking-tight text-slate-950 sm:text-xl">
-              Registrar un pedido
-            </h2>
-            <p className="mt-1.5 text-sm leading-5 text-slate-600">
-              Elige dónde entregamos tu pedido; el pago es el último paso.
-            </p>
-          </div>
+            {avisoError}
+          </section>
+        )}
 
-          {enProgreso.length > 0 && !formularioAbierto ? (
-            <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7">
-              <p className="text-sm leading-5 text-slate-600">
-                Ya tienes un pedido en progreso; síguelo en el mapa de arriba.
-              </p>
-              <button
-                type="button"
-                onClick={() => setFormularioAbierto(true)}
-                className="shrink-0 rounded-xl border border-blue-200 bg-white px-4 py-2.5 text-sm font-semibold text-blue-800 shadow-sm transition hover:bg-blue-50 focus:outline-none focus:ring-4 focus:ring-blue-600/15"
-              >
-                Hacer otro pedido
-              </button>
-            </div>
-          ) : (
-            <div className="p-5 sm:p-7">
+        {vista === 'historial' && (
+          <section aria-labelledby="historial-titulo" className="space-y-5">
+            <EncabezadoVista
+              antetitulo="Tu actividad"
+              titulo={<span id="historial-titulo">Historial de pedidos</span>}
+              detalle="Tus pedidos entregados y cancelados."
+            />
+
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {[
+                { etiqueta: 'Total de pedidos', valor: pedidos.length, estilo: 'bg-white text-slate-950' },
+                { etiqueta: 'Entregados', valor: entregados, estilo: 'bg-emerald-50 text-emerald-800' },
+                { etiqueta: 'Cancelados', valor: cancelados, estilo: 'bg-red-50 text-red-800' },
+                { etiqueta: 'En progreso', valor: enProgreso.length, estilo: 'bg-amber-50 text-amber-800' },
+              ].map((dato) => (
+                <div key={dato.etiqueta} className={`rounded-2xl border border-slate-200 p-4 shadow-sm ${dato.estilo}`}>
+                  <dt className="text-xs font-medium opacity-80">{dato.etiqueta}</dt>
+                  <dd className="mt-1 text-2xl font-bold tabular-nums">{dato.valor}</dd>
+                </div>
+              ))}
+            </dl>
+
+            {cargando ? (
+              <p className="text-sm text-slate-500">Cargando pedidos...</p>
+            ) : sinSesion ? (
+              avisoSinSesion
+            ) : (
+              <ListaPedidos
+                pedidos={historial}
+                nombreCliente={usuario.nombre}
+                titulo="Pedidos finalizados"
+                subtitulo="Del más reciente al más antiguo."
+                mensajeVacio="Aún no tienes pedidos finalizados."
+                detalleVacio="Cuando recibas o canceles un pedido aparecerá aquí."
+              />
+            )}
+
+            {avisoError}
+          </section>
+        )}
+
+        {vista === 'ubicacion' && (
+          <section aria-labelledby="ubicacion-titulo" className="space-y-5">
+            <EncabezadoVista
+              antetitulo="Tu entrega"
+              titulo={<span id="ubicacion-titulo">Ubicación de entrega</span>}
+              detalle="Toca el mapa, usa tu ubicación o busca la dirección donde quieres recibir tu pedido."
+            />
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/70 sm:p-7">
               <FormularioPedido
                 direccion={direccion}
                 setDireccion={setDireccion}
                 ubicacion={ubicacion}
                 setUbicacion={setUbicacion}
-                totalCentavos={totalCarritoCentavos}
-                alContinuar={abrirPago}
+                textoBoton="Confirmar ubicación"
+                alContinuar={() => {
+                  if (!ubicacion || !direccion.trim() || direccion.startsWith('Buscando')) {
+                    setError('Elige el punto de entrega en el mapa y espera a que se complete la dirección.')
+                    return
+                  }
+                  setError('')
+                  irA('inicio')
+                  if (productosSeleccionados.length > 0) setCarritoAbierto(true)
+                }}
               />
             </div>
-          )}
-        </section>
 
-        {error && (
-          <p
-            role="alert"
-            className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm leading-5 text-red-700"
-          >
-            {error}
-          </p>
-        )}
-
-          </>
+            {avisoError}
+          </section>
         )}
       </div>
+
+      {/* Botón flotante del carrito (en todas las vistas) */}
+      <button
+        type="button"
+        onClick={() => setCarritoAbierto(true)}
+        aria-label={`Abrir carrito, ${cantidadEnCarrito} productos`}
+        className="fixed bottom-5 right-5 z-[1400] flex items-center gap-2 rounded-full bg-blue-700 py-3 pl-4 pr-5 text-sm font-semibold text-white shadow-xl shadow-blue-900/30 transition hover:-translate-y-0.5 hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-600/30"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5" aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6" />
+          <circle cx="9" cy="20" r="1.4" />
+          <circle cx="17" cy="20" r="1.4" />
+        </svg>
+        Carrito
+        {cantidadEnCarrito > 0 && (
+          <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-white px-1.5 text-xs font-bold text-blue-800">
+            {cantidadEnCarrito}
+          </span>
+        )}
+        {totalCarritoCentavos > 0 && (
+          <span className="tabular-nums text-blue-100">{formatoMoneda.format(totalCarritoCentavos / 100)}</span>
+        )}
+      </button>
+
+      <CarritoLateral
+        abierto={carritoAbierto}
+        alCerrar={cerrarCarrito}
+        productos={productosSeleccionados}
+        subtotalCentavos={subtotalCarritoCentavos}
+        envioCentavos={envioCentavos}
+        totalCentavos={totalCarritoCentavos}
+        alCambiarCantidad={cambiarCantidad}
+        ubicacion={ubicacion}
+        direccion={direccion}
+        alElegirUbicacion={() => {
+          setCarritoAbierto(false)
+          irA('ubicacion')
+        }}
+        alPagar={abrirPago}
+        error={carritoAbierto ? error : ''}
+        errorCatalogo={catalogo.error}
+      />
 
       {pagoAbierto && (
         <ModalPago
@@ -861,9 +735,9 @@ function PortalCliente({ usuario, alCerrarSesion, headerSection, onHeaderSection
           alConfirmar={pagarPedido}
         />
       )}
-
     </main>
   )
+
 }
 
 export default PortalCliente

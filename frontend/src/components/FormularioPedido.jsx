@@ -3,10 +3,18 @@ import MapaUbicacion from './MapaUbicacion'
 import { formatoMoneda } from '../utils/catalogo'
 
 /**
- * Dirección de entrega elegida en el mapa. El pago se hace en la ventana que se abre
- * con "Continuar al pago" (ModalPago).
+ * Dirección de entrega elegida en el mapa (vista "Ubicación de entrega").
+ * Sin totalCentavos no muestra el total; textoBoton cambia el botón principal.
  */
-function FormularioPedido({ direccion, setDireccion, ubicacion, setUbicacion, totalCentavos, alContinuar }) {
+function FormularioPedido({
+  direccion,
+  setDireccion,
+  ubicacion,
+  setUbicacion,
+  totalCentavos,
+  alContinuar,
+  textoBoton = 'Continuar al pago',
+}) {
   // El mapa llena la dirección y las coordenadas al elegir o arrastrar el punto
   const alCambiarUbicacion = useCallback(
     (punto) => {
@@ -52,14 +60,18 @@ function FormularioPedido({ direccion, setDireccion, ubicacion, setUbicacion, to
       )}
 
       <div className="flex flex-col gap-4 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-base font-bold text-slate-950">
-          Total: {formatoMoneda.format(totalCentavos / 100)}
-        </p>
+        {totalCentavos != null ? (
+          <p className="text-base font-bold text-slate-950">
+            Total: {formatoMoneda.format(totalCentavos / 100)}
+          </p>
+        ) : (
+          <span />
+        )}
         <button
           type="submit"
           className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-blue-900/15 transition duration-200 hover:-translate-y-0.5 hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-600/20 active:scale-[0.99] sm:w-auto"
         >
-          Continuar al pago
+          {textoBoton}
         </button>
       </div>
     </form>
