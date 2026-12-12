@@ -144,3 +144,90 @@ export const getUserNames = async (idsParam) => {
 
   return Object.fromEntries(users.map((user) => [String(user.id), user.username]));
 };
+
+// --- Administración de cuentas (solo ADMIN) ---
+
+const CAMPOS_PUBLICOS = {
+  id: true,
+  username: true,
+  email: true,
+  phone: true,
+  role: true,
+  active: true,
+  createdAt: true,
+};
+
+// Clientes y repartidores (los administradores no se listan ni se desactivan aquí)
+export const listUsers = async ({ role } = {}) => {
+  if (role !== undefined && !ROLES.includes(role)) {
+    throw new HttpError(`Rol no válido. Usa: ${ROLES.join(", ")}`, 400);
+  }
+
+  return prisma.user.findMany({
+    where: { role: role ?? { in: ROLES } },
+    select: CAMPOS_PUBLICOS,
+    orderBy: [{ role: "asc" }, { username: "asc" }],
+  });
+};
+
+// Activa o desactiva una cuenta; una cuenta desactivada ya no puede iniciar sesión
+export const setUserActive = async (idParam, active) => {
+  const id = Number(idParam);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new HttpError("Id de usuario no válido", 400);
+  }
+  if (typeof active !== "boolean") {
+    throw new HttpError('El campo "active" debe ser true o false', 400);
+  }
+
+  const user = await prisma.user.findUnique({ where: { id }, select: { role: true } });
+  if (!user) throw new HttpError("El usuario no existe", 404);
+  if (!ROLES.includes(user.role)) {
+    throw new HttpError("Solo se pueden activar o desactivar clientes y repartidores", 403);
+  }
+
+  return prisma.user.update({ where: { id }, data: { active }, select: CAMPOS_PUBLICOS });
+};
+
+// El administrador asigna una nueva contraseña. Se guarda solo el hash bcrypt:
+// nadie (ni el admin) puede ver la contraseña actual ni la nueva después de guardarla.
+export const setUserPassword = async (idParam, password) => {
+  const id = Number(idParam);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new HttpError("Id de usuario no válido", 400);
+  }
+  if (typeof password !== "string" || password.length < 8 || Buffer.byteLength(password, "utf8") > 72) {
+    throw new HttpError("La contraseña debe tener al menos 8 caracteres y no superar 72 bytes", 400);
+  }
+
+  const user = await prisma.user.findUnique({ where: { id }, select: { role: true } });
+  if (!user) throw new HttpError("El usuario no existe", 404);
+  if (!ROLES.includes(user.role)) {
+    throw new HttpError("Solo se puede cambiar la contraseña de clientes y repartidores", 403);
+  }
+
+  return prisma.user.update({
+    where: { id },
+    data: { password: await bcrypt.hash(password, 12) },
+    select: CAMPOS_PUBLICOS,
+  });
+};
+
+// El administrador cambia el rol entre cliente y repartidor (nunca a ADMIN ni de un ADMIN).
+export const setUserRole = async (idParam, role) => {
+  const id = Number(idParam);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new HttpError("Id de usuario no válido", 400);
+  }
+  if (!ROLES.includes(role)) {
+    throw new HttpError("El rol debe ser CUSTOMER o DELIVERY_PERSON", 400);
+  }
+
+  const user = await prisma.user.findUnique({ where: { id }, select: { role: true } });
+  if (!user) throw new HttpError("El usuario no existe", 404);
+  if (!ROLES.includes(user.role)) {
+    throw new HttpError("Solo se puede cambiar el rol de clientes y repartidores", 403);
+  }
+
+  return prisma.user.update({ where: { id }, data: { role }, select: CAMPOS_PUBLICOS });
+};

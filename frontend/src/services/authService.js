@@ -31,7 +31,8 @@ async function leerRespuesta(respuesta, mensajePorDefecto) {
   }
 
   if (!respuesta.ok) {
-    if (respuesta.status >= 500) {
+    // 502/503 traen un mensaje útil (p. ej. "correo no configurado"); el resto de 5xx, uno genérico
+    if (respuesta.status >= 500 && !([502, 503].includes(respuesta.status) && datos.message)) {
       throw new Error(
         mensajePorEstado(respuesta.status, 'El servicio de autenticación')
       )
@@ -111,6 +112,11 @@ export async function iniciarSesion(nombreUsuario, contrasena) {
     'No se pudo iniciar sesión. Verifica tus datos.'
   )
 
+  return sesionDesdeRespuesta(datos)
+}
+
+// Convierte { data: { token, user } } del auth-service en la sesión que usa la app
+function sesionDesdeRespuesta(datos) {
   const usuario = datos.data?.user || datos.data?.usuario || datos.data
   const rolRecibido = usuario?.rol || usuario?.role
   const rolNormalizado = String(rolRecibido || '').trim().toUpperCase()
@@ -139,4 +145,48 @@ export async function iniciarSesion(nombreUsuario, contrasena) {
           : rolNormalizado,
     token: datos.data.token,
   }
+}
+
+// --- Inicio de sesión con Google (OAuth 2.0) ---
+
+/** Dirección que inicia el flujo: el auth-service redirige a Google. */
+export const URL_INICIO_GOOGLE = `${AUTH_API_URL}/api/auth/google`
+
+/** true si el auth-service tiene configuradas las credenciales de Google. */
+export async function googleDisponible() {
+  try {
+    const respuesta = await solicitarAuth('google/status')
+    const datos = await respuesta.json()
+    return Boolean(datos?.data?.enabled)
+  } catch {
+    return false
+  }
+}
+
+/** Canjea el código de un solo uso que deja Google en la URL por la sesión. */
+export async function canjearCodigoGoogle(codigo) {
+  const respuesta = await solicitarAuth('google/exchange', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: codigo }),
+  })
+  const datos = await leerRespuesta(respuesta, 'No se pudo iniciar sesión con Google.')
+  return sesionDesdeRespuesta(datos)
+}
+
+/** Crea la cuenta nueva de Google con el rol elegido ('CLIENTE' | 'REPARTIDOR') y devuelve la sesión. */
+export async function registrarConGoogle(codigo, rol) {
+  if (!['CLIENTE', 'REPARTIDOR'].includes(rol)) {
+    throw new Error('Elige si eres cliente o repartidor.')
+  }
+  const respuesta = await solicitarAuth('google/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      code: codigo,
+      role: rol === 'CLIENTE' ? 'CUSTOMER' : 'DELIVERY_PERSON',
+    }),
+  })
+  const datos = await leerRespuesta(respuesta, 'No se pudo crear la cuenta con Google.')
+  return sesionDesdeRespuesta(datos)
 }

@@ -13,6 +13,7 @@ const NAVEGACION = {
   ],
   ADMIN: [
     { id: 'pedidos-admin', etiqueta: 'Pedidos', destino: 'pedidos-admin' },
+    { id: 'usuarios', etiqueta: 'Usuarios' },
     { id: 'monitoreo', etiqueta: 'Monitoreo' },
   ],
 }

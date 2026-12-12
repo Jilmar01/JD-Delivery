@@ -43,6 +43,11 @@ services:
   auth-service:
     <<: *backend
     build: { context: ./backend, dockerfile: Dockerfile, args: { SERVICE: auth-service } }
+    # Credenciales de Google (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SESSION_SECRET...).
+    # Lo definido abajo en "environment" tiene prioridad sobre este archivo.
+    env_file:
+      - path: ./backend/auth-service/.env
+        required: false
     environment:
       PORT: 3003
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/delivery_auth_db?schema=public

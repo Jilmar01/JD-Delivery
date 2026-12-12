@@ -24,3 +24,6 @@ Thumbs.db
 /src/generated/prisma
 # Logs de los microservicios (Lab 4)
 logs/
+
+# Credenciales OAuth descargadas de Google Cloud
+client_secret_*.json

@@ -9,6 +9,7 @@ import { prisma } from "./config/database.js";
 import authRoutes from "./routes/auth.routes.js";
 import registerRoutes from "./routes/register.routes.js";
 import usersRoutes from "./routes/users.routes.js";
+import googleRoutes from "./routes/google.routes.js";
 import defaultRoutes, { notFoundHandler } from "./routes/default.routes.js";
 
 const app = express();
@@ -34,6 +35,7 @@ app.get("/", (req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/auth", registerRoutes);
 app.use("/api/auth", usersRoutes);
+app.use("/api/auth", googleRoutes);
 
 app.use(notFoundHandler);
 

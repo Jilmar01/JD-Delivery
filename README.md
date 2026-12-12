@@ -114,6 +114,30 @@ La primera vez pide usuario, contraseña, host y puerto de PostgreSQL y genera l
 
 > El frontend usa el puerto fijo **5173**: el `websocket-service` solo acepta CORS desde `http://localhost:5173`. Si está ocupado, Vite falla en lugar de cambiar de puerto.
 
+## Inicio de sesión con Google (OAuth 2.0)
+
+El login tiene el botón **Continuar con Google**. Si es la primera vez, el usuario elige si su cuenta es de **cliente** o de **repartidor**; si el correo ya existe, entra con esa cuenta (y respeta si está desactivada).
+
+1. En [Google Cloud Console](https://console.cloud.google.com/apis/credentials) crea un **ID de cliente OAuth** de tipo *Aplicación web*.
+2. En **URI de redireccionamiento autorizados** agrega: `http://localhost:3003/api/auth/google/callback`
+3. Completa en `backend/auth-service/.env`:
+
+   | Variable | Valor |
+   |---|---|
+   | `GOOGLE_CLIENT_ID` | ID de cliente de Google |
+   | `GOOGLE_CLIENT_SECRET` | Secreto de cliente de Google |
+   | `SESSION_SECRET` | Texto largo y aleatorio (firma el `state` de OAuth) |
+   | `GOOGLE_CALLBACK_URL` | Ya viene con `http://localhost:3003/api/auth/google/callback` |
+   | `FRONTEND_URL` | Ya viene con `http://localhost:5173` |
+
+4. Reinicia el auth-service. En Docker: `docker compose up -d auth-service` (Docker lee ese mismo `.env`).
+
+Sin credenciales, el botón muestra "El inicio de sesión con Google no está configurado".
+
+## Contraseñas olvidadas
+
+No hay recuperación por correo: el **administrador** entra a **Usuarios → Cambiar contraseña** y asigna una nueva a un cliente o repartidor (puede generar una segura). La contraseña se guarda solo como **hash bcrypt**: nadie, ni el admin, puede ver la actual, y nunca se escribe en los logs.
+
 ## Pruebas
 
 ```bash

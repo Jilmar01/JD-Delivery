@@ -117,8 +117,8 @@ function Conclusion({ children }) {
   return <p className="mb-4 mt-1 text-sm text-slate-700">{children}</p>
 }
 
-function DashboardPedidos({ pedidos, token }) {
-  const [dias, setDias] = useState(30)
+// El periodo (dias) lo elige la barra de filtros del panel administrativo.
+function DashboardPedidos({ pedidos, token, dias = 30 }) {
   const [entregas, setEntregas] = useState([])
   const [hoy] = useState(() => inicioDelDia(Date.now()))
 
@@ -245,23 +245,6 @@ function DashboardPedidos({ pedidos, token }) {
           <p className="mt-1 text-sm text-slate-500">
             Pedidos creados en los últimos {rango}, comparados con {contra}
           </p>
-        </div>
-        <div className="flex gap-2" role="group" aria-label="Periodo del resumen">
-          {RANGOS.map((r) => (
-            <button
-              key={r.dias}
-              type="button"
-              onClick={() => setDias(r.dias)}
-              aria-pressed={dias === r.dias}
-              className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${
-                dias === r.dias
-                  ? 'border-blue-600 bg-blue-600 text-white'
-                  : 'border-slate-300 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50'
-              }`}
-            >
-              {r.etiqueta}
-            </button>
-          ))}
         </div>
       </div>
 

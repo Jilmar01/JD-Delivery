@@ -6,6 +6,7 @@ import PortalCliente from './components/PortalCliente'
 import PanelRepartidor from './components/PanelRepartidor'
 import PanelAdministrativo from './pages/PanelAdministrativo'
 import PanelMonitoreo from './pages/PanelMonitoreo'
+import PanelUsuarios from './pages/PanelUsuarios'
 
 // Todas las rutas autenticadas usan la interfaz clara.
 const CLARO = ['CLIENTE', 'REPARTIDOR', 'ADMIN']
@@ -71,9 +72,11 @@ function VistaPorRol({
         />
       )
     case 'ADMIN':
-      return headerSection === 'monitoreo' && usuario.token
-        ? <PanelMonitoreo usuario={usuario} />
-        : <PanelAdministrativo usuario={usuario} />
+      if (headerSection === 'monitoreo' && usuario.token) return <PanelMonitoreo usuario={usuario} />
+      if (headerSection === 'usuarios' && usuario.token) {
+        return <PanelUsuarios usuario={usuario} alCerrarSesion={alCerrarSesion} />
+      }
+      return <PanelAdministrativo usuario={usuario} />
     default:
       return (
         <main className="mx-auto max-w-6xl px-5 py-10 sm:px-8">

@@ -1,17 +1,89 @@
 
-import { useState } from 'react'
-import { iniciarSesion as autenticarUsuario } from './services/authService'
+import { useEffect, useRef, useState } from 'react'
+import {
+  iniciarSesion as autenticarUsuario,
+  canjearCodigoGoogle,
+  URL_INICIO_GOOGLE,
+} from './services/authService'
 import CampoFormulario from './components/CampoFormulario'
 import FormularioRegistro from './components/FormularioRegistro'
+import ElegirRolGoogle from './components/ElegirRolGoogle'
+
+// Al volver de Google llega en el fragmento de la URL (#...):
+// oauth_code (iniciar sesión), oauth_registro (cuenta nueva: elegir rol) u oauth_error
+function leerRetornoGoogle() {
+  const datos = new URLSearchParams(window.location.hash.slice(1))
+  const registro = datos.get('oauth_registro')
+  return {
+    codigo: datos.get('oauth_code'),
+    error: datos.get('oauth_error'),
+    registro: registro
+      ? { codigo: registro, correo: datos.get('correo') || '', nombre: datos.get('nombre') || '' }
+      : null,
+  }
+}
+
+const TEXTOS = {
+  login: ['Bienvenido de nuevo', 'Ingresa para gestionar tus pedidos.'],
+  registro: ['Crea tu cuenta', 'Regístrate para organizar tus entregas.'],
+  rolGoogle: ['Completa tu registro', 'Es tu primera vez con Google: elige tu tipo de cuenta.'],
+}
+
+// El código es de un solo uso: si el efecto corre dos veces (StrictMode) se reutiliza el mismo canje
+const canjes = new Map()
+function canjeUnico(codigo) {
+  if (!canjes.has(codigo)) canjes.set(codigo, canjearCodigoGoogle(codigo))
+  return canjes.get(codigo)
+}
+
+function LogoGoogle() {
+  return (
+    <svg viewBox="0 0 48 48" className="h-5 w-5" aria-hidden="true">
+      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+      <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+    </svg>
+  )
+}
 
 function Login({ alIniciarSesion, avisoSesion }) {
-  const [modo, setModo] = useState('login')
+  const [retornoGoogle] = useState(leerRetornoGoogle)
+  const [modo, setModo] = useState(() => (retornoGoogle.registro ? 'rolGoogle' : 'login'))
   const [aviso, setAviso] = useState('')
   const [nombreUsuario, setNombreUsuario] = useState('')
   const [contrasena, setContrasena] = useState('')
   const [mostrarContrasena, setMostrarContrasena] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(() => retornoGoogle.error || '')
   const [cargando, setCargando] = useState(false)
+  const [entrandoConGoogle, setEntrandoConGoogle] = useState(() => Boolean(retornoGoogle.codigo))
+
+  const alIniciarSesionRef = useRef(alIniciarSesion)
+  useEffect(() => {
+    alIniciarSesionRef.current = alIniciarSesion
+  })
+
+  // Vuelta de Google: limpia la URL y canjea el código por la sesión
+  useEffect(() => {
+    const { codigo, error: errorGoogle, registro } = retornoGoogle
+    if (!codigo && !errorGoogle && !registro) return undefined
+    window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    if (!codigo) return undefined
+
+    let activo = true
+    canjeUnico(codigo)
+      .then((usuario) => {
+        if (activo) alIniciarSesionRef.current(usuario)
+      })
+      .catch((err) => {
+        if (!activo) return
+        setError(err.message || 'No se pudo iniciar sesión con Google.')
+        setEntrandoConGoogle(false)
+      })
+    return () => {
+      activo = false
+    }
+  }, [retornoGoogle])
 
   async function iniciarSesion(e) {
     e.preventDefault()
@@ -30,6 +102,7 @@ function Login({ alIniciarSesion, avisoSesion }) {
   }
 
   const esRegistro = modo === 'registro'
+  const [titulo, subtitulo] = TEXTOS[modo]
 
   function cambiarModo(nuevoModo) {
     setModo(nuevoModo)
@@ -43,21 +116,6 @@ function Login({ alIniciarSesion, avisoSesion }) {
     setModo('login')
     setError('')
     setAviso('Cuenta creada correctamente. Ahora inicia sesión.')
-  }
-
-  function entrarEnDemo(rol) {
-    alIniciarSesion({
-      nombre:
-        rol === 'CLIENTE'
-          ? 'Cliente de demostración'
-          : 'Repartidor de demostración',
-      correo:
-        rol === 'CLIENTE'
-          ? 'cliente.demo@ejemplo.com'
-          : 'repartidor.demo@ejemplo.com',
-      rol,
-      modoDemostracion: true,
-    })
   }
 
   return (
@@ -120,16 +178,18 @@ function Login({ alIniciarSesion, avisoSesion }) {
                 J&D Delivery
               </p>
               <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
-                {esRegistro ? 'Crea tu cuenta' : 'Bienvenido de nuevo'}
+                {titulo}
               </h1>
-              <p className="mt-2 text-sm leading-6 text-slate-500">
-                {esRegistro
-                  ? 'Regístrate para organizar tus entregas.'
-                  : 'Ingresa para gestionar tus pedidos.'}
-              </p>
+              <p className="mt-2 text-sm leading-6 text-slate-500">{subtitulo}</p>
             </div>
 
-            {esRegistro ? (
+            {modo === 'rolGoogle' ? (
+              <ElegirRolGoogle
+                {...retornoGoogle.registro}
+                alIniciarSesion={alIniciarSesion}
+                alCancelar={() => cambiarModo('login')}
+              />
+            ) : esRegistro ? (
               <FormularioRegistro alRegistrar={alRegistrar} />
             ) : (
               <>
@@ -247,6 +307,10 @@ function Login({ alIniciarSesion, avisoSesion }) {
                     required
                   />
 
+                  <p className="-mt-2 text-right text-xs text-slate-500">
+                    ¿Olvidaste tu contraseña? Pide al administrador que te asigne una nueva.
+                  </p>
+
                   {avisoSesion && (
                     <p
                       role="alert"
@@ -283,45 +347,42 @@ function Login({ alIniciarSesion, avisoSesion }) {
                   </button>
                 </form>
 
-                {import.meta.env.DEV && (
-                  <div className="mt-7 border-t border-slate-100 pt-5">
-                    <p className="mb-3 text-center text-sm font-medium text-slate-600">
-                      ¿Solo quieres revisar las vistas?
-                    </p>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <button
-                        type="button"
-                        onClick={() => entrarEnDemo('CLIENTE')}
-                        className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-3 text-sm font-semibold text-blue-800 transition hover:border-blue-300 hover:bg-blue-100 focus:outline-none focus:ring-4 focus:ring-blue-600/15"
-                      >
-                        Vista de cliente
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => entrarEnDemo('REPARTIDOR')}
-                        className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-100 focus:outline-none focus:ring-4 focus:ring-blue-600/15"
-                      >
-                        Vista de repartidor
-                      </button>
-                    </div>
-                    <p className="mt-3 text-center text-xs leading-5 text-slate-400">
-                      Acceso local de prueba; no valida una cuenta real.
-                    </p>
+                <div className="mt-7">
+                  <div className="flex items-center gap-3" aria-hidden="true">
+                    <span className="h-px flex-1 bg-slate-200" />
+                    <span className="text-xs font-medium uppercase tracking-wider text-slate-400">o</span>
+                    <span className="h-px flex-1 bg-slate-200" />
                   </div>
-                )}
+                  <a
+                    href={URL_INICIO_GOOGLE}
+                    onClick={() => setEntrandoConGoogle(true)}
+                    aria-disabled={entrandoConGoogle}
+                    className={`mt-5 flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3.5 text-sm font-semibold text-slate-800 shadow-sm transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus:ring-4 focus:ring-blue-600/15 ${
+                      entrandoConGoogle ? 'pointer-events-none opacity-60' : ''
+                    }`}
+                  >
+                    <LogoGoogle />
+                    {entrandoConGoogle ? 'Conectando con Google…' : 'Continuar con Google'}
+                  </a>
+                  <p className="mt-3 text-center text-xs leading-5 text-slate-400">
+                    Si es tu primera vez, eliges si tu cuenta es de cliente o de repartidor.
+                  </p>
+                </div>
               </>
             )}
 
-            <p className="mt-7 text-center text-sm text-slate-500">
-              {esRegistro ? '¿Ya tienes cuenta?' : '¿No tienes cuenta?'}{' '}
-              <button
-                type="button"
-                onClick={() => cambiarModo(esRegistro ? 'login' : 'registro')}
-                className="font-semibold text-blue-700 transition hover:text-blue-900 focus:outline-none focus:underline focus:underline-offset-4"
-              >
-                {esRegistro ? 'Inicia sesión' : 'Crear una cuenta'}
-              </button>
-            </p>
+            {modo !== 'rolGoogle' && (
+              <p className="mt-7 text-center text-sm text-slate-500">
+                {modo === 'login' ? '¿No tienes cuenta?' : '¿Ya tienes cuenta?'}{' '}
+                <button
+                  type="button"
+                  onClick={() => cambiarModo(modo === 'login' ? 'registro' : 'login')}
+                  className="font-semibold text-blue-700 transition hover:text-blue-900 focus:outline-none focus:underline focus:underline-offset-4"
+                >
+                  {modo === 'login' ? 'Crear una cuenta' : 'Inicia sesión'}
+                </button>
+              </p>
+            )}
 
             <p className="mt-8 text-center text-xs leading-5 text-slate-400">
               © {new Date().getFullYear()} J&D Delivery
