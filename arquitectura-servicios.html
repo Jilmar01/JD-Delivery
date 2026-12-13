@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arquitectura de J&amp;D Delivery</title>
+<meta name="claude:search" content="Diagrama de arquitectura animado de una aplicación de delivery con microservicios: frontend React, seis servicios Node.js, PostgreSQL, despacho por TCP y servicios externos. Los datos fluyen solos por las conexiones y un recorrido automático narra seis flujos (pedido, repartidor, login con Google, administrador, notificaciones con chat y monitoreo) y un botón muestra el flujo completo numerado paso a paso; cada servicio muestra su puerto; al hacer clic en un servicio se ve su pasaporte con puerto, tecnologías y conexiones. Estilo de lienzo oscuro con cuadrícula y nodos de colores por categoría, como un diagrama de señales.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;
+--bg:#020617;--grid:#1e293b;--text:#ffffff;--muted:#94a3b8;--dim:#475569;--panel:rgba(15,23,42,.72);--pb:#1e293b;
+--lane:rgba(15,23,42,.35);--lane-s:#334155;--arrow:#94a3b8;--emph:#34d399;--dash:#9d8df1;--mask:#0f172a;
+--fe-f:rgba(8,51,68,.55);--fe:#22d3ee;--be-f:rgba(6,78,59,.5);--be:#34d399;--db-f:rgba(76,29,149,.5);--db:#a78bfa;
+--sec-f:rgba(136,19,55,.5);--sec:#fb7185;--mb-f:rgba(124,45,18,.5);--mb:#fb923c;--ex-f:rgba(30,41,59,.6);--ex:#94a3b8;
+--tb:rgba(15,23,42,.85);--tbb:#334155;--tbt:#e2e8f0}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]){color-scheme:light;
+--bg:#f4f5f7;--grid:#e3e8ee;--text:#111827;--muted:#5b6474;--dim:#9aa3b2;--panel:#ffffff;--pb:#e5e7eb;
+--lane:rgba(255,255,255,.7);--lane-s:#cbd5e1;--arrow:#64748b;--emph:#059669;--dash:#6d4fc2;--mask:#ffffff;
+--fe-f:#e0f7fb;--fe:#0891b2;--be-f:#dcf5ea;--be:#059669;--db-f:#ede7fd;--db:#7c3aed;--sec-f:#fde4e9;--sec:#e11d48;--mb-f:#fdeadb;--mb:#ea580c;--ex-f:#eef1f5;--ex:#64748b;
+--tb:rgba(255,255,255,.92);--tbb:#cbd5e1;--tbt:#334155}}
+:root[data-theme=light]{color-scheme:light;
+--bg:#f4f5f7;--grid:#e3e8ee;--text:#111827;--muted:#5b6474;--dim:#9aa3b2;--panel:#ffffff;--pb:#e5e7eb;
+--lane:rgba(255,255,255,.7);--lane-s:#cbd5e1;--arrow:#64748b;--emph:#059669;--dash:#6d4fc2;--mask:#ffffff;
+--fe-f:#e0f7fb;--fe:#0891b2;--be-f:#dcf5ea;--be:#059669;--db-f:#ede7fd;--db:#7c3aed;--sec-f:#fde4e9;--sec:#e11d48;--mb-f:#fdeadb;--mb:#ea580c;--ex-f:#eef1f5;--ex:#64748b;
+--tb:rgba(255,255,255,.92);--tbb:#cbd5e1;--tbt:#334155}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 Inter,-apple-system,'Segoe UI',system-ui,sans-serif;overflow-x:clip}
+.mono{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace}
+.wrap{max-width:1400px;margin:0 auto;padding:0 max(3vw,16px)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--fe);outline-offset:2px}
+
+header{padding:28px 0 14px}
+h1{font-size:clamp(30px,4.4vw,46px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.02em}
+.sub{color:var(--muted);font-size:14px;margin:10px 0 0}
+.stats{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.stats span{font-size:13px;border:1px solid var(--pb);background:var(--panel);border-radius:999px;padding:4px 12px;color:var(--tbt)}
+.stats b{color:var(--text)}
+
+.toolbar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;margin:8px 0 12px;background:var(--tb);border:1px solid var(--tbb);border-radius:12px;backdrop-filter:blur(8px)}
+.tb{min-height:40px;padding:6px 12px;border:1px solid var(--tbb);background:transparent;border-radius:8px;color:var(--tbt);font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:8px}
+.tb:hover{background:var(--panel)}
+.tb[aria-pressed=true]{border-color:var(--emph);color:var(--text);background:color-mix(in srgb,var(--emph) 14%,transparent)}
+.live-dot{width:9px;height:9px;border-radius:50%;background:var(--dim)}
+.tb[aria-pressed=true] .live-dot{background:var(--emph);box-shadow:0 0 8px var(--emph);animation:breathe 1.6s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.5;transform:scale(.75)}}
+.sep{width:1px;height:26px;background:var(--tbb);margin:0 4px}
+.right{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#q{min-height:40px;width:200px;padding:6px 12px;border:1px solid var(--tbb);border-radius:8px;background:transparent;font-size:16px}
+#q::placeholder{color:var(--muted)}
+
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px}
+.canvas{position:relative;border:1px solid var(--pb);border-radius:14px;overflow:hidden;background:var(--bg);touch-action:none}
+.canvas svg{display:block;width:100%;height:auto;min-height:340px}
+.canvas.drag{cursor:grabbing}
+.canvas:fullscreen{border-radius:0;display:flex;flex-direction:column;justify-content:center}
+
+/* Subtítulo del recorrido dentro del lienzo */
+.cap{border-top:1px solid var(--pb);background:var(--panel);padding:12px 18px 14px}
+.cap .k{font-size:12px;color:var(--emph);font-weight:600}
+.cap h3{margin:2px 0 2px;font-size:18px;line-height:1.25}
+.cap p{margin:0;color:var(--muted);font-size:14.5px;max-width:95ch}
+.cap .tl{display:flex;gap:4px;margin-top:10px}
+.cap .tl button{flex:1;height:6px;border:0;border-radius:3px;background:var(--lane-s);padding:0;position:relative;overflow:hidden;min-height:6px}
+.cap .tl button.done{background:var(--emph)}
+.cap .tl button.now::after{content:'';position:absolute;inset:0;background:var(--emph);transform-origin:left;animation:fill var(--dur,4.8s) linear forwards}
+.paused .cap .tl button.now::after{animation:none;transform:scaleX(1);opacity:.6}
+@keyframes fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.cap.hide{display:none}
+
+.panel{border:1px solid var(--pb);border-radius:14px;padding:16px;background:var(--panel);display:flex;flex-direction:column;gap:12px;max-height:880px;overflow:auto}
+.kind{align-self:flex-start;font-size:12px;font-weight:600;border:1px solid currentColor;border-radius:999px;padding:2px 10px}
+.panel h2{margin:0;font-size:22px;line-height:1.15}
+.port{font-size:15px;font-weight:700}
+.panel p{margin:0;font-size:15px;color:var(--tbt)}
+.reach{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.reach div{border:1px solid var(--pb);border-radius:10px;padding:8px 10px}
+.reach b{display:block;font-size:24px;line-height:1.1}
+.reach span{font-size:12px;color:var(--muted)}
+.panel h4{margin:0 0 4px;font-size:12px;color:var(--muted);font-weight:600}
+.panel ul{margin:0;padding-left:18px;font-size:14px}
+.panel li{margin:2px 0}
+.links{display:flex;flex-wrap:wrap;gap:6px}
+.links button{border:1px solid var(--pb);background:transparent;border-radius:999px;padding:3px 10px;font-size:12.5px;min-height:30px;display:inline-flex;gap:6px;align-items:center}
+.links i{width:8px;height:8px;border-radius:2px;display:inline-block}
+
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:12px 2px 0;font-size:13px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.legend i{width:16px;height:10px;border-radius:2.5px;border:1px solid;display:inline-block}
+.legend s{width:26px;height:0;border-top:2px solid;display:inline-block;text-decoration:none}
+
+/* SVG */
+svg text{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace}
+.lane rect{fill:var(--lane);stroke:var(--lane-s);stroke-width:1}
+.lane text{fill:var(--muted);font-size:11.5px;paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}
+.n{cursor:pointer;transition:opacity .35s}
+.n .mask{fill:var(--mask)}
+.n .box{stroke-width:1.4;transition:stroke-width .2s}
+.n .t1{fill:var(--text);font-size:13.5px;font-weight:600}
+.n .t2{fill:var(--muted);font-size:10.5px}
+.c-fe{fill:var(--fe-f);stroke:var(--fe)}.c-be{fill:var(--be-f);stroke:var(--be)}.c-db{fill:var(--db-f);stroke:var(--db)}
+.c-sec{fill:var(--sec-f);stroke:var(--sec)}.c-mb{fill:var(--mb-f);stroke:var(--mb)}.c-ex{fill:var(--ex-f);stroke:var(--ex)}
+.c-logs{fill:var(--ex-f);stroke:var(--ex);stroke-dasharray:4 3}
+.n:hover .box{stroke-width:2.4}
+.n.sel .box{stroke-width:2.6}
+.n.hot .box{animation:pulse 1.8s ease-in-out infinite}
+@keyframes pulse{0%,100%{filter:none;stroke-width:1.5}40%{filter:drop-shadow(0 0 9px var(--emph));stroke-width:2.6}}
+.e{transition:opacity .35s}
+.e .w{fill:none;stroke:var(--arrow);stroke-width:1.3}
+.e.io .w{stroke:var(--mb);stroke-width:2.2}
+.e.tcp .w{stroke:var(--dash);stroke-dasharray:6 4}
+.e.db .w{stroke:var(--db);opacity:.8}
+.e.ext .w{stroke-dasharray:2 4}
+.e .pulse{fill:none;stroke-width:2.6;stroke-linecap:round;stroke-dasharray:.045 .955;opacity:.9;animation:flow var(--sp,2.8s) linear infinite;animation-delay:var(--dl,0s)}
+.e .pulse.r{animation-direction:reverse}
+.e .pulse{stroke:var(--arrow)}.e.io .pulse{stroke:var(--mb)}.e.tcp .pulse{stroke:var(--dash)}.e.db .pulse{stroke:var(--db)}
+.e .hit{fill:none;stroke:transparent;stroke-width:16;cursor:help}
+.e .lbl{font-size:11px;fill:var(--muted);paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}
+@keyframes flow{from{stroke-dashoffset:0}to{stroke-dashoffset:-1}}
+svg.focus .n:not(.hot){opacity:.2}
+svg.focus .e:not(.hot){opacity:.12}
+svg.focus .e.hot .w{stroke:var(--emph);stroke-width:2.4;filter:drop-shadow(0 0 4px var(--emph))}
+svg.focus .e.hot .pulse{stroke:#fff;stroke-width:3.4;stroke-dasharray:.08 .92;--sp:1.4s;filter:drop-shadow(0 0 6px var(--emph))}
+:root[data-theme=light] svg.focus .e.hot .pulse{stroke:var(--emph)}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]) svg.focus .e.hot .pulse{stroke:var(--emph)}}
+svg.focus .e.hot .lbl{fill:var(--text)}
+svg.still .pulse,svg.still .n.hot .box{animation:none}
+svg.still .pulse{opacity:0}
+.off{display:none}
+.e.hid:not(.hot){display:none}
+.n .pill{stroke:none}.p-fe{fill:var(--fe)}.p-be{fill:var(--be)}.p-mb{fill:var(--mb)}
+.n .pt{fill:var(--mask);font-size:12px;font-weight:700}
+.badge rect{fill:var(--emph);stroke:var(--bg);stroke-width:2}
+.badge text{fill:var(--mask);font-size:12px;font-weight:700}
+.tb.all{border-color:var(--emph);color:var(--emph)}
+.tb.all[aria-pressed=true]{background:var(--emph);color:var(--mask)}
+.ports{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px}
+.ports-t{font-size:12px;color:var(--muted);margin-right:4px}
+.ports button{border:1px solid var(--pb);background:var(--panel);border-radius:8px;padding:4px 10px;font-size:13px;min-height:32px;display:inline-flex;gap:7px;align-items:center;color:var(--tbt)}
+.ports button:hover{border-color:var(--tbb)}
+.ports b{font-family:'JetBrains Mono',monospace;font-size:13px}
+.ports i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.bigport{align-self:flex-start;color:var(--mask);font-size:18px;font-weight:700;border-radius:999px;padding:2px 14px}
+.st{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.st button{width:100%;display:flex;gap:10px;align-items:flex-start;text-align:left;border:1px solid var(--pb);background:transparent;border-radius:10px;padding:8px 10px}
+.st button:hover,.st button:focus-visible{border-color:var(--emph)}
+.st b{flex:none;width:24px;height:24px;border-radius:50%;background:var(--emph);color:var(--mask);display:grid;place-items:center;font-size:12.5px;font-family:'JetBrains Mono',monospace}
+.st strong{display:block;font-size:14px;line-height:1.3}
+.st small{display:block;font-size:12px;color:var(--muted);font-family:'JetBrains Mono',monospace;margin-top:2px}
+@media (prefers-reduced-motion:reduce){.e .pulse{animation:none;opacity:0}.n.hot .box{animation:none;stroke-width:2.6}.cap .tl button.now::after{animation:none;transform:scaleX(1)}.tb[aria-pressed=true] .live-dot{animation:none}}
+#tip{position:fixed;z-index:9;pointer-events:none;background:var(--tb);border:1px solid var(--tbb);color:var(--text);font-size:13px;padding:7px 10px;border-radius:8px;max-width:300px;display:none;backdrop-filter:blur(8px)}
+
+/* Secciones */
+section.more{padding:40px 0}
+section.more h2{font-size:clamp(22px,3vw,30px);margin:0 0 6px;line-height:1.15}
+section.more>.wrap>p{color:var(--muted);margin:0 0 14px;max-width:75ch}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14.5px;border:1px solid var(--pb);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--pb);vertical-align:top}
+th{font-size:12.5px;color:var(--muted);font-weight:600;background:var(--panel)}
+td.p{font-family:'JetBrains Mono',monospace;font-weight:700;white-space:nowrap}
+td .sw{display:inline-block;width:10px;height:10px;border-radius:2.5px;margin-right:8px;border:1px solid}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--panel)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.cards div{border:1px solid var(--pb);background:var(--panel);border-radius:12px;padding:14px}
+.cards h3{margin:0 0 4px;font-size:16px}
+.cards p{margin:0;color:var(--muted);font-size:14.5px}
+footer{color:var(--muted);font-size:13px;padding:10px 0 40px}
+kbd{font-family:'JetBrains Mono',monospace;font-size:11.5px;border:1px solid var(--tbb);border-bottom-width:2px;border-radius:4px;padding:0 5px}
+@media(max-width:1050px){.stage{grid-template-columns:minmax(0,1fr)}.panel{max-height:none}.right{margin-left:0}}
+@media(max-width:700px){#q{width:100%}.sep{display:none}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--pb)}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted);font-weight:600}.stack td:empty{display:none}}
+/* Ilustraciones animadas */
+.ilus{display:block;width:100%;height:auto;border-radius:14px}
+.ilus .il-drop{animation:ilDrop 1.8s ease-in infinite}
+.ilus .il-ring{animation:ilRing 1.8s ease-out infinite;transform-box:fill-box;transform-origin:center}
+.ilus .il-pop{animation:ilPop 2.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.ilus .il-swing{animation:ilSwing 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 0}
+.ilus .il-ride{animation:ilRide 3.2s ease-in-out infinite alternate}
+.ilus .il-dash{stroke-dasharray:6 6;animation:ilDash .9s linear infinite}
+.ilus .il-in{animation:ilIn 3s ease-out infinite both}
+.ilus .il-blink{animation:ilBlink 1s steps(1) infinite}
+.ilus .il-fade{animation:ilFade 3s ease-in-out infinite}
+.ilus .il-scan{animation:ilScan 3s steps(6) infinite}
+.ilus .il-wave{animation:ilFade 1.2s ease-in-out infinite}
+.ilus .il-draw{stroke-dasharray:1;animation:ilDraw 2.6s ease-in-out infinite}
+@keyframes ilDrop{0%{transform:translateY(-10px);opacity:0}25%{opacity:1}75%{transform:translateY(12px);opacity:1}100%{transform:translateY(14px);opacity:0}}
+@keyframes ilRing{0%{transform:scale(.8);opacity:.9}100%{transform:scale(1.9);opacity:0}}
+@keyframes ilPop{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}
+@keyframes ilSwing{0%,100%{transform:rotate(0)}20%{transform:rotate(12deg)}40%{transform:rotate(-10deg)}60%{transform:rotate(6deg)}80%{transform:rotate(-3deg)}}
+@keyframes ilRide{from{transform:translateX(0)}to{transform:translateX(190px)}}
+@keyframes ilDash{to{stroke-dashoffset:-12}}
+@keyframes ilIn{0%{opacity:0;transform:translateY(6px)}15%,85%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes ilBlink{50%{opacity:0}}
+@keyframes ilFade{0%,100%{opacity:1}50%{opacity:.2}}
+@keyframes ilScan{from{transform:translateY(0)}to{transform:translateY(96px)}}
+@keyframes ilDraw{0%{stroke-dashoffset:1}60%,100%{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){.ilus *{animation:none!important}}
+.kw{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.kw li{font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--kw-bg,#eff6ff);color:var(--kw-ink,#1d4ed8);border:1px solid var(--kw-line,#bfdbfe)}
+.panel .ilus{flex:none;box-shadow:0 8px 22px -14px rgba(0,0,0,.6)}
+.panel{--kw-bg:color-mix(in srgb,var(--emph) 14%,transparent);--kw-ink:var(--text);--kw-line:color-mix(in srgb,var(--emph) 45%,transparent)}
+.panel .kw{padding:0;margin:0}.panel .kw li{font-size:12.5px;margin:0}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<style>
+/* ===== Estilo claro, igual que la página de orquestación ===== */
+:root[data-theme=light]{--bg:#f6f8fb;--grid:transparent;--text:#0f172a;--muted:#5b6474;--dim:#94a3b8;--panel:#fff;--pb:#cbd5e1;
+--lane:#f8fafc;--lane-s:#94a3b8;--arrow:#64748b;--emph:#2563eb;--mask:#fff;--tb:#fff;--tbb:#cbd5e1;--tbt:#0f172a;
+--fe-f:#e0f6fb;--be-f:#e3f7ef;--db-f:#f1ebff;--mb-f:#fff0e4;--sec-f:#ffe4ea;--ex-f:#f1f5f9}
+header,.sub,section.more,footer,#q,#zin,#zout,#z0,#motion,.sep{display:none}
+.wrap{max-width:1500px;padding-top:24px}
+.toolbar{position:static;background:transparent;border:0;padding:0;margin:0 0 12px;backdrop-filter:none;gap:8px}
+.tb{min-height:42px;padding:6px 16px;background:#fff;border:1px solid var(--pb);border-radius:10px;font-size:15px;color:var(--text)}
+.tb:hover{border-color:#2563eb;background:#fff}
+.tb[aria-pressed=true]{background:#2563eb;border-color:#2563eb;color:#fff}
+.tb[aria-pressed=true] .live-dot{background:#fff;box-shadow:none}
+.tb.all{border-color:#2563eb;color:#2563eb}
+.tb.all[aria-pressed=true]{background:#2563eb;color:#fff}
+.ports button{border-radius:10px;background:#fff}
+.stage{grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}
+.canvas{background:#fff;border-radius:18px;box-shadow:0 10px 30px -18px rgba(15,23,42,.35)}
+.panel{border-radius:18px;box-shadow:0 10px 30px -18px rgba(15,23,42,.35);position:sticky;top:12px;
+  --kw-bg:#eff6ff;--kw-ink:#1d4ed8;--kw-line:#bfdbfe}
+.panel .ilus{box-shadow:none}
+.panel h2{font-size:21px;line-height:1.2}
+.panel p{color:var(--text)}
+.panel .paso-d{font-size:15px;color:var(--text)}
+.kind{font-family:Inter,system-ui,sans-serif;font-weight:800;letter-spacing:.04em;border:0;padding:0;font-size:12px}
+svg text{font-family:Inter,system-ui,sans-serif}
+.lane rect{stroke-dasharray:8 6;stroke-width:1.6}
+.lane text{font-weight:700;font-size:12.5px;fill:#475569;stroke:#fff}
+.n .box{stroke-width:2.2;filter:drop-shadow(0 5px 9px rgba(15,23,42,.12))}
+.n:hover .box,.n.sel .box{stroke-width:3.5}
+.n .t1{font-weight:800}
+.n .t2{font-size:11px;fill:#475569}
+.n .pt{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace;fill:#fff}
+.e .w{stroke-width:1.8}
+.e.io .w{stroke-width:2.6}
+.e .lbl{font-size:11.5px;font-weight:600;stroke:#fff}
+svg.focus .n:not(.hot){opacity:.3}
+svg.focus .e:not(.hot){opacity:.15}
+svg.focus .e.hot .w{stroke:#2563eb;stroke-width:3.4;filter:none}
+svg.focus .e.hot .pulse{stroke:#2563eb;stroke-width:5;filter:none}
+@keyframes pulse{0%,100%{filter:drop-shadow(0 5px 9px rgba(15,23,42,.12));stroke-width:2.6}40%{filter:drop-shadow(0 0 10px rgba(37,99,235,.55));stroke-width:3.6}}
+.badge rect{fill:#2563eb;stroke:#fff;stroke-width:2.5}
+.badge text{fill:#fff;font-weight:800}
+.cap{background:transparent;border-top:0;padding:4px 18px 14px}
+.cap .k,.cap h3,.cap p{display:none}
+.cap .tl button{height:8px;min-height:8px;border-radius:4px;background:#e2e8f0}
+.legend{margin-top:14px}#ports{display:none}
+@media(max-width:1050px){.panel{position:static}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Arquitectura de J&amp;D Delivery</h1>
+    <p class="sub mono">react 19 · 6 microservicios node.js · http rest · socket.io · tcp · postgresql 16 · docker compose</p>
+    <div class="stats">
+      <span><b>8</b> puertos</span><span><b>7</b> servicios propios</span><span><b>4</b> bases de datos</span><span><b>3</b> protocolos</span><span><b>6</b> flujos</span><span><b>3</b> roles</span>
+    </div>
+  </header>
+
+  <div class="toolbar" role="toolbar" aria-label="Controles del diagrama">
+    <button class="tb" id="live" aria-pressed="true" title="Recorrido automático (espacio)"><span class="live-dot"></span>Live</button>
+    <span class="sep"></span>
+    <button class="tb" data-s="pedido" aria-pressed="true">Pedido</button>
+    <button class="tb" data-s="repartidor" aria-pressed="false">Repartidor</button>
+    <button class="tb" data-s="google" aria-pressed="false">Google</button>
+    <button class="tb" data-s="admin" aria-pressed="false">Admin</button>
+    <button class="tb" data-s="notificaciones" aria-pressed="false">Notificaciones</button>
+    <button class="tb" data-s="monitoreo" aria-pressed="false">Monitoreo</button>
+    <span class="sep"></span>
+    <button class="tb" id="prev" aria-label="Paso anterior" title="Anterior (←)">‹</button>
+    <button class="tb" id="next" aria-label="Paso siguiente" title="Siguiente (→)">›</button>
+    <button class="tb all" id="all" aria-pressed="false" title="Todos los pasos del flujo a la vez (A)">◎ Ver flujo completo</button>
+    <div class="right">
+      <input id="q" type="search" placeholder="Buscar nodo  /" aria-label="Buscar nodo" autocomplete="off">
+      <button class="tb" id="zin" aria-label="Acercar" title="Acercar (+)">+</button>
+      <button class="tb" id="zout" aria-label="Alejar" title="Alejar (−)">−</button>
+      <button class="tb" id="z0" title="Ver todo (0)">Reset</button>
+      <button class="tb" id="motion" aria-pressed="true" title="Señales en movimiento">Señales</button>
+      <button class="tb" id="present" title="Pantalla completa (F)">Presentar</button>
+    </div>
+  </div>
+  <nav class="ports" id="ports" aria-label="Mapa de puertos"></nav>
+
+  <div class="stage">
+    <div class="canvas" id="canvas">
+      <svg id="svg" viewBox="0 0 1200 816" role="img" aria-label="Arquitectura de J&amp;D Delivery: el frontend React en el puerto 5173 llama por HTTP a auth-service 3003, delivery-service 3002 y order-service 3001, y por Socket.IO a websocket-service 4321. order-service avisa por TCP al socket-service 1234, conectado de forma persistente con websocket-service. Cuatro servicios tienen su propia base PostgreSQL. auth-service usa Google OAuth; el frontend usa OpenStreetMap, Nominatim y OSRM. Todos los servicios escriben logs que websocket-service lee.">
+        <defs>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" fill="none" stroke="var(--grid)" stroke-width=".6"/></pattern>
+          <marker id="ah" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto-start-reverse"><polygon points="0 0, 10 3.5, 0 7" fill="var(--arrow)"/></marker>
+          <marker id="ah-io" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto-start-reverse"><polygon points="0 0, 10 3.5, 0 7" fill="var(--mb)"/></marker>
+          <marker id="ah-tcp" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto-start-reverse"><polygon points="0 0, 10 3.5, 0 7" fill="var(--dash)"/></marker>
+          <marker id="ah-db" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto-start-reverse"><polygon points="0 0, 10 3.5, 0 7" fill="var(--db)"/></marker>
+          <marker id="ah-on" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto-start-reverse"><polygon points="0 0, 10 3.5, 0 7" fill="var(--emph)"/></marker>
+        </defs>
+        <rect width="1200" height="816" fill="url(#grid)"/>
+        <g id="lanes"></g>
+        <g id="edges"></g>
+        <g id="laneLabels" class="lane"></g>
+        <g id="nodes"></g>
+        <g id="badges"></g>
+      </svg>
+      <div class="cap" id="cap" aria-live="polite">
+        <div class="k mono" id="capk"></div>
+        <h3 id="capt"></h3>
+        <p id="capd"></p>
+        <div class="tl" id="tl"></div>
+      </div>
+    </div>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+  </div>
+
+  <div class="legend" aria-label="Leyenda">
+    <span><i style="border-color:var(--fe);background:var(--fe-f)"></i>Frontend</span>
+    <span><i style="border-color:var(--be);background:var(--be-f)"></i>Microservicio REST</span>
+    <span><i style="border-color:var(--mb);background:var(--mb-f)"></i>Tiempo real / TCP</span>
+    <span><i style="border-color:var(--db);background:var(--db-f)"></i>Base de datos</span>
+    <span><i style="border-color:var(--sec);background:var(--sec-f)"></i>Identidad (OAuth)</span>
+    <span><i style="border-color:var(--ex);background:var(--ex-f)"></i>Externo / logs</span>
+    <span><s style="border-color:var(--arrow)"></s>HTTP</span>
+    <span><s style="border-color:var(--mb);border-top-width:3px"></s>Socket.IO</span>
+    <span><s style="border-color:var(--dash);border-top-style:dashed"></s>TCP</span>
+    <span><s style="border-color:var(--db)"></s>Prisma</span>
+  </div>
+  <p class="sub">Atajos: <kbd>espacio</kbd> live · <kbd>←</kbd> <kbd>→</kbd> pasos · <kbd>/</kbd> buscar · <kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd> zoom · <kbd>A</kbd> flujo completo · <kbd>F</kbd> presentar · <kbd>Esc</kbd> volver al recorrido. Clic en un nodo para ver su pasaporte; Ctrl + rueda para zoom y arrastra para moverte.</p>
+</div>
+
+<section class="more" id="puertos">
+  <div class="wrap">
+    <h2>Puertos y tecnologías</h2>
+    <p>Iguales con Docker y sin Docker; solo PostgreSQL cambia: 5432 dentro de Docker y 5434 hacia tu PC. Clic en una fila para ubicarla en el diagrama.</p>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>Servicio</th><th>Puerto</th><th>Protocolo</th><th>Tecnologías</th><th>Datos</th><th>Versión</th></tr></thead>
+        <tbody id="tabla"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="more" style="padding-top:0">
+  <div class="wrap">
+    <h2>Lo que comparte todo el sistema</h2>
+    <p>Decisiones que se repiten en cada servicio.</p>
+    <div class="cards" id="comunes"></div>
+  </div>
+</section>
+<footer><div class="wrap mono">j&amp;d delivery · aplicaciones distribuidas · datos de docker-compose.yml, package.json y schema.prisma de cada servicio</div></footer>
+<div id="tip" role="tooltip"></div>
+
+<script>
+  // ---------- Ilustraciones animadas (compartidas por las tres páginas) ----------
+  const ILUS = (() => {
+    const F = 'Inter,system-ui,sans-serif'
+    const T = (x, y, s, c = '#0f172a', z = 11, w = 700, a = 'middle') =>
+      `<text x="${x}" y="${y}" text-anchor="${a}" style="fill:${c};font:${w} ${z}px ${F}">${s}</text>`
+    const M = (x, y, s, c = '#0f172a', z = 10, a = 'start') =>
+      `<text x="${x}" y="${y}" text-anchor="${a}" style="fill:${c};font:700 ${z}px 'JetBrains Mono',ui-monospace,Consolas,monospace">${s}</text>`
+    const wrap = (inner, bg) =>
+      `<svg class="ilus" viewBox="0 0 300 160" aria-hidden="true"><rect width="300" height="160" rx="14" fill="${bg}"/>${inner}</svg>`
+    const cyl = (x, y, c, l, d = 0) =>
+      `<circle class="il-drop" style="animation-delay:${d}s" cx="${x}" cy="${y - 16}" r="4" fill="${c}"/>` +
+      `<ellipse cx="${x}" cy="${y}" rx="22" ry="7" fill="#fff" stroke="${c}" stroke-width="2"/>` +
+      `<path d="M${x - 22} ${y} V${y + 34} a22 7 0 0 0 44 0 V${y}" fill="#fff" stroke="${c}" stroke-width="2"/>` + T(x, y + 25, l, c, 9.5)
+    const moto = (x, y, c = '#2563eb') =>
+      `<g><circle cx="${x - 10}" cy="${y + 8}" r="6" fill="#fff" stroke="#0f172a" stroke-width="2.5"/><circle cx="${x + 12}" cy="${y + 8}" r="6" fill="#fff" stroke="#0f172a" stroke-width="2.5"/>` +
+      `<path d="M${x - 10} ${y + 8} L${x - 2} ${y - 3} H${x + 7} L${x + 12} ${y + 8}" fill="none" stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round"/>` +
+      `<rect x="${x - 19}" y="${y - 16}" width="14" height="12" rx="2" fill="${c}"/><circle cx="${x + 3}" cy="${y - 13}" r="4.5" fill="#fde68a" stroke="#0f172a" stroke-width="1.5"/></g>`
+    const cubo = (x, y, c, l) =>
+      `<path d="M${x} ${y - 13} L${x + 13} ${y - 6} V${y + 8} L${x} ${y + 15} L${x - 13} ${y + 8} V${y - 6} Z" fill="#fff" stroke="${c}" stroke-width="2" stroke-linejoin="round"/>` +
+      `<path d="M${x - 13} ${y - 6} L${x} ${y + 1} L${x + 13} ${y - 6} M${x} ${y + 1} V${y + 15}" fill="none" stroke="${c}" stroke-width="2"/>` + (l ? T(x, y + 30, l, c, 9.5) : '')
+    const nav = (x, y, w, h, url, c = '#0891b2') =>
+      `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="#fff" stroke="${c}" stroke-width="2"/>` +
+      `<rect x="${x}" y="${y}" width="${w}" height="18" rx="8" fill="${c}"/><rect x="${x}" y="${y + 10}" width="${w}" height="8" fill="${c}"/>` +
+      `<circle cx="${x + 9}" cy="${y + 9}" r="2.5" fill="#fff"/><circle cx="${x + 17}" cy="${y + 9}" r="2.5" fill="#fff"/>` +
+      `<rect x="${x + 26}" y="${y + 4}" width="${w - 34}" height="10" rx="5" fill="#fff" opacity=".9"/>` + M(x + 31, y + 12, url, c, 7.5)
+    const flecha = (d, c = '#2563eb') => `<path class="il-dash" d="${d}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/>`
+
+    return {
+      db: wrap(
+        T(150, 22, '1 servidor PostgreSQL · 4 bases', '#6d28d9', 12) +
+        `<rect x="22" y="32" width="256" height="78" rx="12" fill="#fff" stroke="#c4b5fd" stroke-width="2" stroke-dasharray="5 4"/>` +
+        cyl(62, 52, '#7c3aed', 'usuarios', 0) + cyl(122, 52, '#7c3aed', 'pedidos', .4) + cyl(182, 52, '#7c3aed', 'entregas', .8) + cyl(242, 52, '#7c3aed', 'avisos', 1.2) +
+        `<rect x="66" y="120" width="168" height="28" rx="14" fill="#7c3aed"/>` + T(150, 138, '💾 pgdata · no se pierde', '#fff', 11),
+        '#f5f3ff'),
+
+      despacho: wrap(
+        `<g stroke="#fed7aa" stroke-width="1">${[40, 80, 120].map((y) => `<path d="M10 ${y} H290"/>`).join('')}${[60, 120, 180, 240].map((x) => `<path d="M${x} 8 V152"/>`).join('')}</g>` +
+        flecha('M150 80 L78 46', '#ea580c') + flecha('M150 80 L226 52', '#ea580c') + flecha('M150 80 L206 122', '#ea580c') +
+        `<circle class="il-ring" cx="150" cy="80" r="18" fill="none" stroke="#ea580c" stroke-width="2"/>` +
+        `<path d="M150 98 C138 84 136 78 136 72 a14 14 0 0 1 28 0 c0 6 -2 12 -14 26z" fill="#ea580c"/><rect x="144" y="65" width="12" height="10" rx="2" fill="#fff"/>` +
+        moto(70, 44, '#ea580c') + moto(234, 50, '#ea580c') + moto(212, 124, '#ea580c') +
+        `<g opacity=".35">${moto(40, 132, '#94a3b8')}</g>` + T(40, 155, 'lejos', '#94a3b8', 9) +
+        `<g class="il-pop"><circle cx="252" cy="34" r="10" fill="#16a34a"/><path d="M247 34 l4 4 l7 -8" fill="none" stroke="#fff" stroke-width="2.5"/></g>` +
+        T(150, 152, 'ofrece a los 3 más cercanos', '#9a3412', 11),
+        '#fff7ed'),
+
+      auth: wrap(
+        `<rect x="16" y="34" width="84" height="92" rx="10" fill="#fff" stroke="#059669" stroke-width="2"/>` +
+        `<circle cx="58" cy="56" r="10" fill="#a7f3d0" stroke="#059669" stroke-width="2"/>` +
+        `<rect x="28" y="74" width="60" height="12" rx="4" fill="#ecfdf5" stroke="#6ee7b7"/>` + M(32, 83, 'kevin', '#065f46', 8) +
+        `<rect x="28" y="92" width="60" height="12" rx="4" fill="#ecfdf5" stroke="#6ee7b7"/>` + M(32, 101, '••••••••', '#065f46', 8) +
+        `<rect x="34" y="110" width="48" height="10" rx="5" fill="#059669"/>` +
+        flecha('M104 80 H126', '#059669') +
+        `<g class="il-pop"><rect x="132" y="66" width="36" height="30" rx="6" fill="#059669"/><path d="M140 66 v-8 a10 10 0 0 1 20 0 v8" fill="none" stroke="#059669" stroke-width="4"/><circle cx="150" cy="80" r="4" fill="#fff"/></g>` +
+        flecha('M174 80 H196', '#059669') +
+        `<rect x="200" y="46" width="86" height="68" rx="10" fill="#065f46"/>` + T(243, 68, 'JWT', '#6ee7b7', 15, 800) + M(212, 86, 'id · rol', '#d1fae5', 9) + M(212, 102, 'dura 2 h', '#d1fae5', 9) +
+        M(150, 146, 'contraseña → $2b$12$… (bcrypt)', '#065f46', 9, 'middle') + T(150, 22, 'login → candado → pase JWT', '#047857', 12),
+        '#ecfdf5'),
+
+      pedido: wrap(
+        `<path d="M18 22 H112 V140 l-8 -6 l-8 6 l-8 -6 l-8 6 l-8 -6 l-8 6 l-8 -6 l-8 6 l-8 -6 l-8 6 l-8 -6 l-6 6 Z" fill="#fff" stroke="#2563eb" stroke-width="2"/>` +
+        T(65, 40, 'Pedido #13', '#1d4ed8', 11) + M(28, 60, 'Pizza x2', '#334155', 9) + M(28, 76, 'Cola  x1', '#334155', 9) + M(28, 92, 'Envío', '#334155', 9) +
+        `<path d="M26 100 H104" stroke="#cbd5e1"/>` + M(28, 116, 'Total ✔', '#16a34a', 10) +
+        flecha('M122 80 H196', '#2563eb') +
+        `<g class="il-wave"><path d="M150 64 q8 16 0 32" fill="none" stroke="#93c5fd" stroke-width="2.5"/><path d="M160 58 q12 22 0 44" fill="none" stroke="#bfdbfe" stroke-width="2.5"/></g>` +
+        T(160, 120, 'NEW_ORDER', '#1d4ed8', 10) + T(160, 134, 'por TCP', '#64748b', 9, 600) +
+        `<rect x="202" y="52" width="82" height="56" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>` + T(243, 76, 'despacho', '#9a3412', 11) + M(243, 94, ':1234', '#ea580c', 10, 'middle') +
+        T(220, 22, 'valida y avisa', '#1d4ed8', 12),
+        '#eff6ff'),
+
+      entrega: wrap(
+        `<rect x="0" y="104" width="300" height="26" fill="#cbd5e1"/><path class="il-dash" d="M0 117 H300" stroke="#fff" stroke-width="2"/>` +
+        `<g class="il-ride">${moto(36, 92, '#059669')}</g>` +
+        `<path d="M262 104 V78 L278 66 L294 78 V104 Z" fill="#fde68a" stroke="#0f172a" stroke-width="2"/><rect x="273" y="88" width="10" height="16" fill="#92400e"/>` +
+        [['Asignado', 50, 0], ['En camino', 150, .8], ['Entregado', 250, 1.6]].map(([l, x, d]) =>
+          `<circle class="il-pop" style="animation-delay:${d}s" cx="${x}" cy="40" r="9" fill="#059669"/>` + T(x, 64, l, '#065f46', 10)).join('') +
+        `<path d="M59 40 H141 M159 40 H241" stroke="#6ee7b7" stroke-width="3"/>` + T(150, 150, 'historial de estados de la entrega', '#065f46', 10.5),
+        '#f0fdf4'),
+
+      notif: wrap(
+        `<g class="il-swing"><path d="M62 104 c0-30 -2-58 30-58 s30 28 30 58 l10 10 h-80 z" fill="#fbbf24" stroke="#92400e" stroke-width="2"/><circle cx="92" cy="122" r="7" fill="#92400e"/></g>` +
+        `<g class="il-pop"><circle cx="120" cy="46" r="12" fill="#dc2626"/>${T(120, 51, '3', '#fff', 13, 800)}</g>` +
+        `<g class="il-in" style="animation-delay:.2s"><rect x="154" y="30" width="118" height="30" rx="12" fill="#fff" stroke="#cbd5e1"/>${T(213, 50, '¿Dónde estás?', '#334155', 10.5, 600)}</g>` +
+        `<g class="il-in" style="animation-delay:1s"><rect x="168" y="70" width="118" height="30" rx="12" fill="#2563eb"/>${T(227, 90, 'Llego en 5 min', '#fff', 10.5, 600)}</g>` +
+        T(220, 128, '🔒 se cierra al entregar', '#92400e', 10) + T(92, 22, 'campana + chat', '#92400e', 12),
+        '#fffbeb'),
+
+      realtime: wrap(
+        flecha('M150 80 L58 44', '#ea580c') + flecha('M150 80 L58 118', '#ea580c') + flecha('M150 80 L244 44', '#7c3aed') + flecha('M150 80 L244 118', '#64748b') +
+        `<circle class="il-ring" cx="150" cy="80" r="30" fill="none" stroke="#ea580c" stroke-width="2"/>` +
+        `<circle cx="150" cy="80" r="26" fill="#ea580c"/><path d="M154 62 l-14 22 h10 l-4 16 l14 -22 h-10 z" fill="#fff"/>` +
+        nav(14, 26, 74, 36, 'cliente') + nav(14, 100, 74, 36, 'repartidor') +
+        `<rect x="216" y="26" width="74" height="36" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>` + T(253, 42, 'despacho', '#6d28d9', 10) + M(253, 55, 'TCP :1234', '#7c3aed', 8.5, 'middle') +
+        `<rect x="216" y="100" width="74" height="36" rx="8" fill="#fff" stroke="#64748b" stroke-width="2"/>` + T(253, 116, 'servicios', '#334155', 10) + M(253, 129, 'HTTP', '#64748b', 8.5, 'middle') +
+        T(150, 128, 'Socket.IO :4321', '#9a3412', 11) + T(150, 152, 'todo llega al instante, sin recargar', '#9a3412', 10, 600),
+        '#fff7ed'),
+
+      frontend: wrap(
+        nav(20, 14, 260, 132, 'localhost:5173') +
+        `<rect x="32" y="42" width="72" height="92" rx="8" fill="#eff6ff"/><rect x="114" y="42" width="72" height="92" rx="8" fill="#f0fdf4"/><rect x="196" y="42" width="72" height="92" rx="8" fill="#fdf4ff"/>` +
+        `<path d="M52 70 h30 l-4 16 h-22 z M56 70 l-4 -8" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round"/><circle cx="60" cy="92" r="3" fill="#2563eb"/><circle cx="76" cy="92" r="3" fill="#2563eb"/>` +
+        moto(150, 76, '#059669') +
+        `<g fill="#a21caf"><rect x="214" y="80" width="8" height="12" rx="2"/><rect x="226" y="70" width="8" height="22" rx="2"/><rect x="238" y="62" width="8" height="30" rx="2"/></g>` +
+        T(68, 120, 'Cliente', '#1d4ed8', 10.5) + T(150, 120, 'Repartidor', '#047857', 10.5) + T(232, 120, 'Admin', '#a21caf', 10.5) +
+        `<path class="il-ride" d="M128 96 l0 16 l4 -4 l3 7 l3 -1 l-3 -7 l6 0 z" fill="#0f172a"/>`,
+        '#ecfeff'),
+
+      dev: wrap(
+        `<rect x="18" y="16" width="264" height="128" rx="12" fill="#0f172a"/>` +
+        `<circle cx="34" cy="30" r="4" fill="#f87171"/><circle cx="46" cy="30" r="4" fill="#fbbf24"/><circle cx="58" cy="30" r="4" fill="#4ade80"/>` +
+        `<g class="il-in">${M(32, 58, '$ docker compose up --build -d', '#e2e8f0', 10)}</g>` +
+        `<g class="il-in" style="animation-delay:.7s">${M(32, 80, '✔ Network  creada', '#4ade80', 10)}</g>` +
+        `<g class="il-in" style="animation-delay:1.3s">${M(32, 98, '✔ Volume   pgdata', '#4ade80', 10)}</g>` +
+        `<g class="il-in" style="animation-delay:1.9s">${M(32, 116, '✔ 8 contenedores arriba', '#4ade80', 10)}</g>` +
+        `<rect class="il-blink" x="32" y="124" width="8" height="12" fill="#e2e8f0"/>`,
+        '#eef2ff'),
+
+      yml: wrap(
+        `<path d="M24 12 H130 L152 34 V150 H24 Z" fill="#fff" stroke="#2563eb" stroke-width="2"/><path d="M130 12 V34 H152" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>` +
+        `<rect class="il-scan" x="30" y="44" width="116" height="14" rx="3" fill="#bfdbfe"/>` +
+        M(34, 40, 'services:', '#1d4ed8', 9) +
+        ['postgres:', 'auth-service:', 'order-service:', 'websocket:', 'frontend:', '… (8)'].map((t, i) => M(44, 55 + i * 16, t, '#334155', 9)).join('') +
+        [['image / build', 36], ['ports', 66], ['environment', 96], ['depends_on', 126]].map(([t, y]) =>
+          `<rect x="166" y="${y - 12}" width="118" height="20" rx="10" fill="#2563eb"/>` + T(225, y + 2, t, '#fff', 10)).join(''),
+        '#eff6ff'),
+
+      red: wrap(
+        `<rect x="14" y="14" width="272" height="132" rx="14" fill="#fff" stroke="#6366f1" stroke-width="2" stroke-dasharray="7 5"/>` +
+        T(150, 32, 'red interna: jd-delivery_default', '#4338ca', 11) +
+        flecha('M70 84 L150 104', '#6366f1') + flecha('M230 84 L150 104', '#6366f1') + flecha('M70 84 H230', '#6366f1') +
+        cubo(70, 70, '#059669', 'order-service') + cubo(230, 70, '#ea580c', 'socket-service') + cubo(150, 104, '#7c3aed', '') +
+        T(150, 140, 'postgres', '#6d28d9', 9.5) +
+        `<rect x="178" y="112" width="100" height="22" rx="11" fill="#eef2ff"/>` + M(228, 127, 'por nombre ✔', '#4338ca', 9, 'middle'),
+        '#eef2ff'),
+
+      tablas: wrap(
+        cubo(46, 40, '#059669', 'auth') + cubo(112, 40, '#059669', 'order') + cubo(188, 40, '#059669', 'delivery') + cubo(254, 40, '#059669', 'notif') +
+        flecha('M46 82 L150 108', '#7c3aed') + flecha('M112 82 L150 108', '#7c3aed') + flecha('M188 82 L150 108', '#7c3aed') + flecha('M254 82 L150 108', '#7c3aed') +
+        `<ellipse cx="150" cy="112" rx="26" ry="7" fill="#fff" stroke="#7c3aed" stroke-width="2"/><path d="M124 112 v24 a26 7 0 0 0 52 0 v-24" fill="#fff" stroke="#7c3aed" stroke-width="2"/>` +
+        T(150, 132, 'postgres', '#6d28d9', 9.5) + M(150, 154, 'prisma db push → crea tablas', '#6d28d9', 9, 'middle'),
+        '#f5f3ff'),
+
+      volumen: wrap(
+        `<g class="il-fade"><rect x="22" y="40" width="96" height="76" rx="12" fill="#fff" stroke="#7c3aed" stroke-width="2" stroke-dasharray="5 4"/>${cubo(70, 70, '#7c3aed', '')}${T(70, 106, 'contenedor', '#6d28d9', 10)}</g>` +
+        flecha('M124 78 H170', '#7c3aed') +
+        `<rect x="176" y="40" width="104" height="76" rx="12" fill="#7c3aed"/><circle cx="228" cy="70" r="16" fill="none" stroke="#fff" stroke-width="3"/><circle cx="228" cy="70" r="4" fill="#fff"/>` +
+        T(228, 106, 'pgdata', '#fff', 12, 800) + T(150, 22, 'se borra el contenedor…', '#6d28d9', 11) + T(150, 142, '…pero los datos quedan', '#6d28d9', 11),
+        '#f5f3ff'),
+
+      logs: wrap(
+        `<path d="M18 34 h40 l10 10 h76 v96 h-126 z" fill="#fde68a" stroke="#d97706" stroke-width="2"/>` + T(80, 64, './logs', '#92400e', 13, 800) +
+        ['auth', 'order', 'delivery', 'notif', 'socket', 'websocket'].map((t, i) => `<rect x="${28 + (i % 2) * 58}" y="${74 + Math.floor(i / 2) * 20}" width="52" height="15" rx="4" fill="#fff"/>` + T(54 + (i % 2) * 58, 85 + Math.floor(i / 2) * 20, t, '#92400e', 8.5)).join('') +
+        `<rect x="160" y="22" width="124" height="118" rx="10" fill="#0f172a"/>` +
+        [['[INFO]', '#60a5fa', 0], ['[HTTP]', '#a78bfa', .6], ['[WARN]', '#fbbf24', 1.2], ['[ERROR]', '#f87171', 1.8], ['[INFO]', '#60a5fa', 2.4]].map(([t, c, d], i) =>
+          `<g class="il-in" style="animation-delay:${d}s">${M(170, 44 + i * 20, t, c, 9.5)}<rect x="${220}" y="${36 + i * 20}" width="${40 + (i % 3) * 8}" height="6" rx="3" fill="#334155"/></g>`).join(''),
+        '#fffbeb'),
+
+      listo: wrap(
+        nav(40, 18, 220, 124, 'http://localhost:5173', '#16a34a') +
+        `<g class="il-pop"><circle cx="150" cy="84" r="28" fill="#16a34a"/><path d="M136 84 l10 10 l18 -20" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/></g>` +
+        T(150, 132, '8 / 8 contenedores Up', '#166534', 11),
+        '#f0fdf4'),
+
+      mapa: wrap(
+        `<g stroke="#bae6fd" stroke-width="6" stroke-linecap="round"><path d="M10 50 H290"/><path d="M10 112 H290"/><path d="M80 8 V152"/><path d="M200 8 V152"/></g>` +
+        `<path class="il-draw" pathLength="1" d="M50 128 H80 V50 H200 V30 H250" fill="none" stroke="#0284c7" stroke-width="4" stroke-linecap="round"/>` +
+        `<circle cx="50" cy="128" r="8" fill="#16a34a"/>${T(50, 132, 'A', '#fff', 9)}` +
+        `<path d="M250 40 c-10 -12 -12 -16 -12 -20 a12 12 0 0 1 24 0 c0 4 -2 8 -12 20z" fill="#dc2626"/>${T(250, 24, 'B', '#fff', 9)}` +
+        `<rect x="96" y="124" width="190" height="24" rx="12" fill="#fff"/>` + T(191, 140, 'mapa · dirección · ruta', '#0369a1', 11),
+        '#f0f9ff'),
+
+      google: wrap(
+        `<circle cx="52" cy="80" r="30" fill="#fff" stroke="#e2e8f0" stroke-width="2"/>` +
+        `<text x="52" y="92" text-anchor="middle" style="font:800 34px ${F}"><tspan style="fill:#4285f4">G</tspan></text>` +
+        flecha('M90 80 H124', '#e11d48') + `<rect x="128" y="62" width="60" height="36" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>` + T(158, 78, 'código', '#9f1239', 10) + M(158, 91, '1 uso', '#e11d48', 8, 'middle') +
+        flecha('M192 80 H222', '#e11d48') + `<g class="il-pop"><circle cx="252" cy="70" r="14" fill="#fecdd3" stroke="#e11d48" stroke-width="2"/><path d="M230 108 q0 -20 22 -20 q22 0 22 20 z" fill="#fecdd3" stroke="#e11d48" stroke-width="2"/></g>` +
+        T(150, 30, 'eliges tu cuenta de Google', '#9f1239', 12) + T(150, 140, 'nuevo: elige cliente o repartidor', '#9f1239', 10),
+        '#fff1f2'),
+
+      pc: wrap(
+        `<rect x="60" y="22" width="180" height="104" rx="8" fill="#0f172a"/><rect x="68" y="30" width="164" height="88" rx="4" fill="#fff"/>` +
+        `<path d="M40 126 H260 L248 140 H52 Z" fill="#475569"/>` +
+        [[':5173', '#0891b2'], [':3003', '#059669'], [':3004', '#059669'], [':4321', '#ea580c'], [':5434', '#7c3aed']].map(([t, c], i) =>
+          `<g class="il-in" style="animation-delay:${i * .4}s"><rect x="${80 + (i % 3) * 50}" y="${44 + Math.floor(i / 3) * 32}" width="44" height="22" rx="11" fill="${c}"/>${M(102 + (i % 3) * 50, 59 + Math.floor(i / 3) * 32, t, '#fff', 9, 'middle')}</g>`).join('') +
+        T(150, 156, 'entra solo por los puertos publicados', '#334155', 10),
+        '#f1f5f9'),
+    }
+  })()
+
+</script>
+<script>
+{
+  const NS = 'http://www.w3.org/2000/svg'
+  const $ = (s) => document.querySelector(s)
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  // ---------- Carriles ----------
+  const LANES = [
+    { x: 20, y: 16, w: 1160, h: 106, t: 'internet · https :443' },
+    { x: 20, y: 138, w: 1160, h: 124, t: 'navegador · cliente, repartidor y admin' },
+    { x: 20, y: 320, w: 1160, h: 140, t: 'microservicios · node.js 22 + express 5' },
+    { x: 20, y: 520, w: 920, h: 140, t: 'datos · postgresql 16 · :5432 (desde tu pc :5434) · una base por servicio' },
+    { x: 960, y: 520, w: 220, h: 140, t: 'despacho · tcp en memoria' },
+    { x: 20, y: 690, w: 1160, h: 112, t: 'observabilidad · carpeta logs/ compartida' },
+  ]
+
+  // ---------- Nodos ----------
+  // pp: puerto en la etiqueta del nodo · sd: descripción corta junto al puerto
+  const N = {
+    google: { c: 'sec', x: 40, y: 32, w: 210, h: 60, t: 'Google OAuth 2.0', s: 'accounts.google.com · :443', kind: 'Identidad externa', port: '443',
+      what: 'Proveedor de identidad. El usuario elige su cuenta en Google y la app recibe un código que canjea por su correo y nombre.',
+      tech: ['OAuth 2.0 · authorization code', 'OpenID Connect (userinfo)'], api: ['/o/oauth2/v2/auth', 'oauth2.googleapis.com/token', 'openidconnect…/userinfo'] },
+    osm: { c: 'ex', x: 640, y: 32, w: 170, h: 60, t: 'OpenStreetMap', s: 'teselas · :443', kind: 'Servicio externo', port: '443',
+      what: 'Las imágenes del mapa que dibuja Leaflet en los paneles del cliente y del repartidor.', tech: ['Teselas {z}/{x}/{y}.png'], api: ['tile.openstreetmap.org'] },
+    nomi: { c: 'ex', x: 820, y: 32, w: 170, h: 60, t: 'Nominatim', s: 'direcciones · :443', kind: 'Servicio externo', port: '443',
+      what: 'Convierte el punto marcado en el mapa en una dirección legible y busca direcciones escritas.', tech: ['Geocodificación directa e inversa'], api: ['/search', '/reverse'] },
+    osrm: { c: 'ex', x: 1000, y: 32, w: 160, h: 60, t: 'OSRM', s: 'rutas · :443', kind: 'Servicio externo', port: '443',
+      what: 'Calcula la ruta por calles entre el repartidor y el destino, y el tiempo estimado de llegada.', tech: ['Open Source Routing Machine'], api: ['router.project-osrm.org'] },
+    fe: { c: 'fe', x: 40, y: 154, w: 1120, h: 64, nm: 'frontend', t: 'Frontend web · React 19 + Vite', pp: ':5173', sd: 'portal del cliente · panel del repartidor · panel del admin   —   tailwind 4 · leaflet · socket.io-client', kind: 'Frontend · v1.3.0', port: '5173',
+      what: 'Una sola app React con tres vistas según el rol: el cliente pide y sigue su pedido, el repartidor recibe ofertas y ve su ruta, y el admin gestiona pedidos, usuarios y monitoreo.',
+      tech: ['React 19', 'Vite (servidor y proxy)', 'Tailwind CSS 4', 'Leaflet 1.9 + react-leaflet 5', 'socket.io-client 4.8'], api: ['proxy /api → order-service :3001', 'proxy /deliveries-api → delivery-service :3002', 'JWT guardado en el navegador'] },
+    auth: { c: 'be', x: 40, y: 340, w: 200, h: 64, t: 'auth-service', pp: ':3003', sd: 'login · jwt · oauth', kind: 'Microservicio · v1.1.0', port: '3003',
+      what: 'Registra e inicia sesión a los usuarios, firma el JWT de 2 horas con { id, role }, maneja el login con Google y la gestión de cuentas del admin.',
+      tech: ['Express 5', 'Prisma 6', 'bcryptjs', 'jsonwebtoken', 'Google OAuth 2.0'], api: ['POST /api/auth/login · /register', 'GET /api/auth/google → /callback', 'POST /google/exchange · /google/register', 'GET /users (admin)', 'PATCH /users/:id/active · role · password', 'GET /api/auth/health'] },
+    deliv: { c: 'be', x: 270, y: 340, w: 200, h: 64, t: 'delivery-service', pp: ':3002', sd: 'entregas', kind: 'Microservicio · v1.2.0', port: '3002',
+      what: 'Guarda cada entrega (quién la lleva y desde cuándo) y el historial de sus cambios de estado.',
+      tech: ['Express 5', 'Prisma 6', 'jsonwebtoken'], api: ['GET /api/deliveries · /mine', 'POST /api/deliveries', 'PATCH /api/deliveries/:id/status', 'GET /api/deliveries/health'] },
+    notif: { c: 'be', x: 500, y: 340, w: 200, h: 64, t: 'notification-service', pp: ':3004', sd: 'campana · chat', kind: 'Microservicio · v1.1.0', port: '3004',
+      what: 'Guarda los avisos de la campana y los mensajes del chat cliente-repartidor. Cada usuario solo ve los suyos (JWT); crear avisos y abrir o cerrar chats solo lo hace el sistema (websocket-service).',
+      tech: ['Express 5', 'Prisma 6', 'jsonwebtoken'], api: ['GET /api/notifications · PATCH /:id/read · /read-all', 'POST /api/notifications (sistema)', 'POST /api/conversations · PATCH /:orderId/close (sistema)', 'GET /api/conversations/:orderId', 'POST /api/conversations/:orderId/messages', 'GET /api/notifications/health'] },
+    order: { c: 'be', x: 730, y: 340, w: 200, h: 64, t: 'order-service', pp: ':3001', sd: 'pedidos · productos', kind: 'Microservicio · v2.0.0', port: '3001',
+      what: 'Crea y consulta pedidos, valida que el total incluya el envío, maneja el catálogo (solo el admin lo edita) y avisa al despacho por TCP.',
+      tech: ['Express 5', 'Prisma 6', 'jsonwebtoken', 'cliente TCP (node:net)'], api: ['POST /api/orders', 'GET /api/orders · /:id · /tarifas', '/api/products (escritura: admin)', 'TCP → NEW_ORDER · CANCEL_ORDER', 'GET /api/orders/health'] },
+    ws: { c: 'mb', x: 960, y: 340, w: 200, h: 64, t: 'websocket-service', pp: ':4321', sd: 'tiempo real', kind: 'Tiempo real · v1.3.0', port: '4321',
+      what: 'El puente en tiempo real: Socket.IO con cada navegador y TCP persistente con el socket-service. Crea entregas, sincroniza estados, guarda y reparte avisos y mensajes del chat, revisa la salud de los servicios y junta los logs.',
+      tech: ['Socket.IO 4.8', 'Express 5', 'jsonwebtoken', 'cliente TCP', 'lector de logs (24 h)'], api: ['ofertas · ORDER_UPDATED · ubicación', 'NOTIFICATION_NEW · CHAT_SEND · CHAT_MESSAGE · CHAT_STATUS', 'LOG_ENTRIES (admin)', 'GET /api/monitoring/health · stats', 'GET /api/monitoring/logs · logs/histogram'] },
+    sock: { c: 'mb', x: 975, y: 540, w: 190, h: 60, t: 'socket-service', pp: ':1234 tcp', sd: 'despacho', kind: 'Servidor TCP · v1.1.0', port: '1234',
+      what: 'El cerebro del despacho: sabe qué repartidores están disponibles y dónde, ofrece cada pedido a los 3 más cercanos y asigna de forma atómica al primero que acepta.',
+      tech: ['node:net (TCP puro)', 'JSON Lines', 'zod 4'], api: ['NEW_ORDER · CANCEL_ORDER', 'OFFER_ORDER · ACCEPT_OFFER · CANCEL_OFFER', 'ASSIGNMENT_CONFIRMED · NO_DRIVERS_AVAILABLE', 'DRIVER_ONLINE · DRIVER_LOCATION_UPDATED'] },
+    dbauth: { c: 'db', x: 45, y: 540, w: 190, h: 60, t: 'delivery_auth_db', s: 'users', kind: 'Base PostgreSQL', port: '5432', what: 'Las cuentas: usuario, correo, hash de la contraseña, rol y si está activa.', tech: ['PostgreSQL 16'], api: ['tabla users'] },
+    dbdel: { c: 'db', x: 275, y: 540, w: 190, h: 60, t: 'delivery_delivery_db', s: 'deliveries · history', kind: 'Base PostgreSQL', port: '5432', what: 'Las entregas y cada cambio de estado.', tech: ['PostgreSQL 16'], api: ['tabla deliveries', 'tabla delivery_history'] },
+    dbnot: { c: 'db', x: 505, y: 540, w: 190, h: 60, t: 'delivery_notification_db', s: 'avisos · chats · mensajes', kind: 'Base PostgreSQL', port: '5432', what: 'Los avisos de la campana (leídos o no), un chat por pedido (abierto o cerrado) y sus mensajes.', tech: ['PostgreSQL 16'], api: ['tabla notifications', 'tabla conversations', 'tabla messages'] },
+    dbord: { c: 'db', x: 735, y: 540, w: 190, h: 60, t: 'delivery_order_db', s: 'orders · items · products', kind: 'Base PostgreSQL', port: '5432', what: 'Los pedidos, sus productos y el catálogo.', tech: ['PostgreSQL 16'], api: ['tabla orders', 'tabla order_items', 'tabla products'] },
+    logs: { c: 'logs', x: 40, y: 706, w: 1120, h: 58, nm: 'carpeta logs/', t: 'logs/<servicio>/application-AAAA-MM-DD.log  ·  error.log', s: 'winston + morgan · formato único · rotación diaria · 20 MB · 10 días', kind: 'Volumen compartido', port: '—',
+      what: 'Los seis servicios del backend escriben aquí con el mismo formato. El websocket-service lee las líneas nuevas cada 2 segundos para el panel de Monitoreo.',
+      tech: ['winston', 'morgan', 'winston-daily-rotate-file'], api: ['application-AAAA-MM-DD.log', 'error.log'] },
+  }
+  const nombre = (id) => N[id].nm || N[id].t
+
+  // ---------- Conexiones ----------
+  // p: http | io | tcp | db | ext · l: [texto, x, y, anchor] · bp: dónde va el número del paso (0-1) · hid: solo se ve cuando participa
+  const E = [
+    { id: 'fe-google', a: 'fe', b: 'google', p: 'ext', d: 'M145 154 V96', l: ['https :443', 165, 130], info: 'El navegador va a Google para elegir la cuenta.' },
+    { id: 'fe-osm', a: 'fe', b: 'osm', p: 'ext', d: 'M725 154 V96', l: ['https :443 · mapa, dirección, ruta', 632, 130, 'end'], info: 'Leaflet descarga las teselas del mapa.' },
+    { id: 'fe-nomi', a: 'fe', b: 'nomi', p: 'ext', d: 'M905 154 V96', info: 'Dirección del punto elegido en el mapa.' },
+    { id: 'fe-osrm', a: 'fe', b: 'osrm', p: 'ext', d: 'M1080 154 V96', info: 'Ruta por calles y tiempo estimado.' },
+    { id: 'fe-auth', a: 'fe', b: 'auth', p: 'http', bp: 0.45, d: 'M140 218 V336', l: ['http → :3003', 148, 240], info: 'Login, registro, Google y gestión de usuarios.' },
+    { id: 'fe-deliv', a: 'fe', b: 'deliv', p: 'http', bp: 0.45, d: 'M370 218 V336', l: ['http → :3002', 378, 240], info: 'Historial y entregas, por el proxy de Vite (/deliveries-api).' },
+    { id: 'fe-order', a: 'fe', b: 'order', p: 'http', bp: 0.45, d: 'M800 218 V336', l: ['http → :3001', 808, 240], info: 'Pedidos y productos, por el proxy de Vite (/api).' },
+    { id: 'fe-ws', a: 'fe', b: 'ws', p: 'io', both: true, bp: 0.45, d: 'M1020 222 V336', l: ['socket.io ⇄ :4321', 1028, 240], info: 'WebSocket permanente: ofertas, estados, ubicación y logs en vivo.' },
+    { id: 'ws-deliv', a: 'ws', b: 'deliv', p: 'http', bp: 0.985, d: 'M1110 340 V300 H420 V336', l: ['http → :3002 entregas · :3004 avisos · :3001 pedidos', 640, 296, 'middle'], info: 'websocket-service crea la entrega y actualiza su estado.' },
+    { id: 'ws-notif', a: 'ws', b: 'notif', p: 'http', bp: 0.975, d: 'M1110 340 V300 H650 V336', info: 'websocket-service guarda cada aviso y mensaje en notification-service, abre y cierra los chats.' },
+    { id: 'fe-notif', a: 'fe', b: 'notif', p: 'http', bp: 0.45, d: 'M600 218 V336', l: ['http → :3004', 608, 240], info: 'La campana lista y marca avisos; el chat carga su historial.' },
+    { id: 'ws-order', a: 'ws', b: 'order', p: 'http', bp: 0.9, d: 'M1110 340 V300 H870 V336', info: 'websocket-service sincroniza el estado del pedido.' },
+    { id: 'h-auth', a: 'ws', b: 'auth', p: 'http', hid: true, d: 'M1000 404 V434 H200 V408', l: ['get /health', 420, 428, 'middle'], info: 'websocket-service consulta GET /api/auth/health.' },
+    { id: 'h-deliv', a: 'ws', b: 'deliv', p: 'http', hid: true, d: 'M1000 404 V434 H430 V408', info: 'websocket-service consulta GET /api/deliveries/health.' },
+    { id: 'h-notif', a: 'ws', b: 'notif', p: 'http', hid: true, d: 'M1000 404 V434 H660 V408', info: 'websocket-service consulta GET /api/notifications/health.' },
+    { id: 'h-order', a: 'ws', b: 'order', p: 'http', hid: true, d: 'M1000 404 V434 H890 V408', info: 'websocket-service consulta GET /api/orders/health.' },
+    { id: 'auth-db', a: 'auth', b: 'dbauth', p: 'db', d: 'M140 404 V536', l: ['sql → :5432', 148, 500], info: 'Prisma: SQL solo a su propia base.' },
+    { id: 'deliv-db', a: 'deliv', b: 'dbdel', p: 'db', d: 'M370 404 V536', l: ['sql → :5432', 378, 500], info: 'Prisma: SQL solo a su propia base.' },
+    { id: 'notif-db', a: 'notif', b: 'dbnot', p: 'db', d: 'M600 404 V536', l: ['sql → :5432', 608, 500], info: 'Prisma: SQL solo a su propia base.' },
+    { id: 'order-db', a: 'order', b: 'dbord', p: 'db', d: 'M830 404 V536', l: ['sql → :5432', 838, 500], info: 'Prisma: SQL solo a su propia base.' },
+    { id: 'order-sock', a: 'order', b: 'sock', p: 'tcp', d: 'M910 404 V490 H995 V536', bp: 0.75, l: ['tcp → :1234', 918, 476], info: 'Conexión corta por pedido: NEW_ORDER o CANCEL_ORDER en JSON Lines.' },
+    { id: 'ws-sock', a: 'ws', b: 'sock', p: 'tcp', both: true, d: 'M1120 408 V536', l: ['tcp ⇄ :1234', 1098, 462, 'end'], info: 'TCP abierto todo el tiempo: ofertas, aceptaciones, ubicación y asignaciones.' },
+    { id: 'auth-google', a: 'auth', b: 'google', p: 'ext', d: 'M40 372 H28 V62 H36', info: 'auth-service canjea el código por un token y lee correo y nombre (servidor a servidor, con el secreto).' },
+    { id: 'logs-ws', a: 'logs', b: 'ws', p: 'ext', d: 'M1160 735 H1186 V372 H1164', info: 'websocket-service lee las líneas nuevas cada 2 segundos.' },
+  ]
+  const byId = Object.fromEntries(E.map((e) => [e.id, e]))
+
+  // ---------- Dibujo ----------
+  const el = (tag, attrs, parent) => {
+    const n = document.createElementNS(NS, tag)
+    for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v)
+    if (parent) parent.appendChild(n)
+    return n
+  }
+  const text = (parent, s, attrs) => { const t = el('text', attrs, parent); t.textContent = s; return t }
+
+  for (const L of LANES) {
+    const g = el('g', { class: 'lane' }, $('#lanes'))
+    el('rect', { x: L.x, y: L.y, width: L.w, height: L.h, rx: 12 }, g)
+    text($('#laneLabels'), L.t, { x: L.lx ?? L.x + 14, y: L.y + L.h - 9 })
+  }
+
+  const gE = $('#edges')
+  const markerOf = (p) => ({ io: 'ah-io', tcp: 'ah-tcp', db: 'ah-db' })[p] || 'ah'
+  E.forEach((e, i) => {
+    const g = el('g', { class: `e ${e.p}${e.hid ? ' hid' : ''}`, 'data-id': e.id }, gE)
+    const m = `url(#${markerOf(e.p)})`
+    e.w = el('path', { d: e.d, class: 'w', 'marker-end': m, ...(e.both ? { 'marker-start': m } : {}) }, g)
+    el('path', { d: e.d, class: 'pulse', pathLength: 1, style: `--dl:${-((i * 0.37) % 2.8).toFixed(2)}s` }, g)
+    if (e.both) el('path', { d: e.d, class: 'pulse r', pathLength: 1, style: `--dl:${-((i * 0.37 + 1.4) % 2.8).toFixed(2)}s` }, g)
+    el('path', { d: e.d, class: 'hit' }, g)
+    if (e.l) text(g, e.l[0], { class: 'lbl', x: e.l[1], y: e.l[2], 'text-anchor': e.l[3] || 'start' })
+    e.g = g
+  })
+  text(byId['auth-google'].g, 'https :443 · canjea código', { class: 'lbl', transform: 'translate(25 250) rotate(-90)', 'text-anchor': 'middle', 'font-size': 10 })
+  text(byId['logs-ws'].g, 'lee cada 2 s', { class: 'lbl', transform: 'translate(1195 560) rotate(-90)', 'text-anchor': 'middle', 'font-size': 10 })
+
+  const gN = $('#nodes')
+  for (const [id, n] of Object.entries(N)) {
+    const g = el('g', { class: 'n', 'data-id': id, tabindex: 0, role: 'button', 'aria-label': `${nombre(id)}, ${n.port === '—' ? 'sin puerto' : 'puerto ' + n.port}, ${n.kind}` }, gN)
+    el('rect', { class: 'mask', x: n.x, y: n.y, width: n.w, height: n.h, rx: 12 }, g)
+    el('rect', { class: `box c-${n.c}`, x: n.x, y: n.y, width: n.w, height: n.h, rx: 12 }, g)
+    if (n.pp) {
+      // Servicio propio: nombre arriba, puerto destacado abajo
+      const x = n.x + 12
+      text(g, n.t, { class: 't1', x, y: n.y + 24 })
+      const pw = n.pp.length * 7.6 + 16
+      el('rect', { class: `pill p-${n.c}`, x, y: n.y + 33, width: pw, height: 21, rx: 10.5 }, g)
+      text(g, n.pp, { class: 'pt', x: x + pw / 2, y: n.y + 48, 'text-anchor': 'middle' })
+      text(g, n.sd, { class: 't2', x: x + pw + 9, y: n.y + 48 })
+    } else {
+      const cx = n.x + n.w / 2
+      text(g, n.t, { class: 't1', x: cx, y: n.y + n.h / 2 - 3, 'text-anchor': 'middle' })
+      text(g, n.s, { class: 't2', x: cx, y: n.y + n.h / 2 + 14, 'text-anchor': 'middle' })
+    }
+  }
+
+  // ---------- Resaltado y números de paso ----------
+  const svg = $('#svg'), panel = $('#panel'), gB = $('#badges')
+  function focus(nodes, edges, badges = {}) {
+    const on = nodes.length || edges.length
+    svg.classList.toggle('focus', Boolean(on))
+    for (const g of gN.children) g.classList.toggle('hot', nodes.includes(g.dataset.id))
+    for (const e of E) {
+      const ref = edges.find((x) => x === e.id || x === '-' + e.id)
+      e.g.classList.toggle('hot', Boolean(ref))
+      // "-id": el dato viaja al revés del dibujo
+      e.g.querySelector('.pulse').classList.toggle('r', Boolean(ref && ref.startsWith('-')))
+      const m = ref ? 'url(#ah-on)' : `url(#${markerOf(e.p)})`
+      e.w.setAttribute('marker-end', m)
+      if (e.both) e.w.setAttribute('marker-start', m)
+    }
+    gB.replaceChildren()
+    for (const [id, etiqueta] of Object.entries(badges)) {
+      const e = byId[id]
+      const L = e.w.getTotalLength()
+      const pt = e.w.getPointAtLength(L * (e.bp ?? 0.5))
+      const w = 14 + etiqueta.length * 7.4
+      const g = el('g', { class: 'badge' }, gB)
+      el('rect', { x: pt.x - w / 2, y: pt.y - 11, width: w, height: 22, rx: 11 }, g)
+      text(g, etiqueta, { x: pt.x, y: pt.y + 4.5, 'text-anchor': 'middle' })
+    }
+  }
+
+  // ---------- Pasaporte del nodo ----------
+  const COLOR = { fe: 'var(--fe)', be: 'var(--be)', db: 'var(--db)', sec: 'var(--sec)', mb: 'var(--mb)', ex: 'var(--ex)', logs: 'var(--ex)' }
+  const conPuerto = (id) => `${nombre(id)}${N[id].pp ? ' ' + N[id].pp : ''}`
+  const chip = (id) => `<button data-go="${id}"><i style="background:${COLOR[N[id].c]}"></i>${esc(conPuerto(id))}</button>`
+  const lista = (arr) => `<ul>${arr.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`
+  const IL = {"auth": "auth", "deliv": "entrega", "notif": "notif", "order": "pedido", "ws": "realtime", "sock": "despacho", "fe": "frontend", "logs": "logs", "google": "google", "osm": "mapa", "nomi": "mapa", "osrm": "mapa", "dbauth": "db", "dbdel": "db", "dbnot": "db", "dbord": "db"}
+  const KW = {"auth": ["login", "JWT 2 h", "bcrypt", "Google OAuth", "roles"], "deliv": ["entregas", "repartidor asignado", "historial de estados", "mis entregas"], "notif": ["campana", "chat", "leído / no leído", "solo sus avisos"], "order": ["pedidos", "catálogo", "valida el total", "NEW_ORDER por TCP"], "ws": ["tiempo real", "Socket.IO", "TCP permanente", "ubicación en vivo", "monitoreo"], "sock": ["despacho", "TCP puro", "3 más cercanos", "asignación atómica", "sin base de datos"], "fe": ["React 19", "Vite", "3 vistas por rol", "Socket.IO cliente", "Leaflet"], "logs": ["winston", "morgan", "un archivo por servicio", "rotación diaria"], "google": ["OAuth 2.0", "state anti-CSRF", "código de 1 uso", "HTTPS :443"], "osm": ["teselas del mapa", "Leaflet", "HTTPS :443"], "nomi": ["punto → dirección", "geocodificación", "HTTPS :443"], "osrm": ["ruta", "tiempo estimado", "HTTPS :443"], "dbauth": ["users", "hash bcrypt", "rol", "activo"], "dbdel": ["deliveries", "delivery_history", "estados"], "dbnot": ["notifications", "conversations", "messages"], "dbord": ["orders", "order_items", "products"]}
+  const PIL = {"pedido": ["auth", "mapa", "pedido", "despacho", "despacho", "despacho", "entrega", "mapa", "entrega"], "repartidor": ["realtime", "mapa", "entrega"], "google": ["google", "google", "auth", "auth"], "admin": ["auth", "pedido", "realtime"], "notificaciones": ["notif", "notif", "notif", "notif", "entrega"], "monitoreo": ["logs", "logs", "realtime", "frontend"]}
+  const kwList = (a) => a ? `<ul class="kw">${a.map((k) => `<li>${esc(k)}</li>`).join('')}</ul>` : ''
+  function passport(id) {
+    const n = N[id]
+    const visibles = E.filter((e) => !e.hid)
+    const up = [...new Set(visibles.filter((e) => e.b === id || (e.both && e.a === id)).map((e) => (e.b === id ? e.a : e.b)))]
+    const down = [...new Set(visibles.filter((e) => e.a === id || (e.both && e.b === id)).map((e) => (e.a === id ? e.b : e.a)))]
+    panel.innerHTML = `${ILUS[IL[id]] || ''}
+      <span class="kind mono" style="color:${COLOR[n.c]}">${esc(n.kind)}</span>
+      <h2>${esc(nombre(id))}</h2>
+      <span class="bigport mono" style="background:${COLOR[n.c]}">${n.port === '—' ? 'sin puerto' : ':' + esc(n.port)}</span>
+      ${kwList(KW[id])}
+      <button class="tb" id="volver">▶ Volver al recorrido</button>`
+  }
+
+  // ---------- Recorridos ----------
+  // Cada paso: [título, explicación, nodos, conexiones ("-id" = al revés del dibujo)]
+  const S = {
+    pedido: { titulo: 'Un pedido, de la compra a la entrega', corto: 'Pedido', pasos: [
+      ['El cliente inicia sesión', 'frontend :5173 → auth-service :3003. Compara la contraseña con su hash bcrypt en :5432 y devuelve un JWT de 2 horas que viaja en cada petición.', ['fe', 'auth', 'dbauth'], ['fe-auth', 'auth-db']],
+      ['Elige productos y marca su ubicación', 'El carrito vive en el navegador; el punto del mapa (OpenStreetMap) se vuelve dirección con Nominatim, ambos por HTTPS :443.', ['fe', 'osm', 'nomi'], ['-fe-osm', '-fe-nomi']],
+      ['Crea el pedido', 'POST /api/orders → order-service :3001. Valida que el total incluya el envío y lo guarda como PENDIENTE en delivery_order_db :5432.', ['fe', 'order', 'dbord'], ['fe-order', 'order-db']],
+      ['Avisa al despacho por TCP', 'order-service :3001 abre una conexión TCP corta a socket-service :1234 y envía NEW_ORDER (si el cliente cancela, CANCEL_ORDER).', ['order', 'sock'], ['order-sock']],
+      ['Ofrece el pedido a los 3 repartidores más cercanos', 'socket-service :1234 manda OFFER_ORDER por el TCP persistente a websocket-service :4321, que la entrega a cada repartidor por Socket.IO.', ['sock', 'ws', 'fe'], ['-ws-sock', '-fe-ws']],
+      ['El primero que acepta se lo queda', 'ACCEPT_OFFER viaja navegador → :4321 → :1234. La asignación es atómica: gana uno solo y los demás reciben CANCEL_OFFER.', ['fe', 'ws', 'sock'], ['fe-ws', 'ws-sock']],
+      ['Se crea la entrega', 'Con ASSIGNMENT_CONFIRMED, websocket-service :4321 registra la entrega en delivery-service :3002 y pone el pedido EN_PREPARACION en order-service :3001.', ['ws', 'deliv', 'dbdel', 'order', 'dbord'], ['ws-deliv', 'deliv-db', 'ws-order', 'order-db']],
+      ['Seguimiento en vivo', 'El repartidor envía su ubicación por Socket.IO :4321; el cliente ve el marcador sobre la ruta que calcula OSRM :443, con el tiempo estimado.', ['fe', 'ws', 'osrm'], ['fe-ws', '-fe-osrm']],
+      ['En camino y entregado', 'Cada estado se guarda en delivery-service :3002 y se sincroniza con order-service :3001; cliente y admin reciben ORDER_UPDATED por :4321.', ['fe', 'ws', 'deliv', 'order', 'dbdel', 'dbord'], ['ws-deliv', 'ws-order', 'deliv-db', 'order-db', '-fe-ws']],
+    ] },
+    repartidor: { titulo: 'Turno de un repartidor', corto: 'Repartidor', pasos: [
+      ['Se conecta y queda disponible', 'El panel del repartidor abre Socket.IO con websocket-service :4321, que avisa por TCP a socket-service :1234 (DRIVER_ONLINE / DRIVER_AVAILABLE).', ['fe', 'ws', 'sock'], ['fe-ws', 'ws-sock']],
+      ['Comparte su ubicación', 'Cada cambio de posición viaja por :4321 y llega a :1234 como DRIVER_LOCATION_UPDATED: así el despacho sabe quién está más cerca.', ['fe', 'ws', 'sock'], ['fe-ws', 'ws-sock']],
+      ['Ve su ruta y su historial', 'La ruta sale de OSRM :443 y su historial de GET /api/deliveries/mine en delivery-service :3002.', ['fe', 'osrm', 'deliv', 'dbdel'], ['-fe-osrm', 'fe-deliv', 'deliv-db']],
+    ] },
+    google: { titulo: 'Login con Google · OAuth 2.0', corto: 'Google', pasos: [
+      ['Pulsa «Continuar con Google»', 'El navegador va a auth-service :3003 (/api/auth/google), que guarda un nonce en una cookie y redirige a Google :443 con un state firmado (anti-CSRF).', ['fe', 'auth', 'google'], ['fe-auth', 'fe-google']],
+      ['Google devuelve un código', 'Google vuelve a :3003/api/auth/google/callback; auth-service canjea el código con su secreto (servidor a servidor, :443) y lee correo y nombre.', ['auth', 'google'], ['auth-google']],
+      ['¿Correo nuevo? Elige su rol', 'Si el correo no existe, el frontend pide cliente o repartidor y la cuenta se crea en delivery_auth_db :5432.', ['fe', 'auth', 'dbauth'], ['fe-auth', 'auth-db']],
+      ['Recibe el mismo JWT de siempre', 'El token llega por un código de un solo uso (60 s), nunca en la URL. Desde aquí todo funciona igual que con contraseña.', ['fe', 'auth'], ['-fe-auth']],
+    ] },
+    admin: { titulo: 'El administrador', corto: 'Admin', pasos: [
+      ['Gestiona usuarios', 'GET /api/auth/users y PATCH /users/:id/active · role · password en auth-service :3003. Las contraseñas se guardan solo como hash en :5432.', ['fe', 'auth', 'dbauth'], ['fe-auth', 'auth-db']],
+      ['Edita el catálogo', 'Crear, editar y borrar productos en /api/products de order-service :3001: solo el rol ADMIN puede escribir.', ['fe', 'order', 'dbord'], ['fe-order', 'order-db']],
+      ['Sigue los pedidos en vivo', 'Carga la lista desde order-service :3001 y recibe cada cambio de estado (ORDER_UPDATED) por Socket.IO :4321 sin recargar.', ['fe', 'order', 'ws'], ['fe-order', '-fe-ws']],
+    ] },
+    notificaciones: { titulo: 'Notificaciones y chat del pedido', corto: 'Notificaciones', pasos: [
+      ['Al repartidor le suena la campana', 'Con cada OFFER_ORDER, websocket-service :4321 guarda el aviso «Nuevo pedido» en notification-service :3004 y lo empuja al repartidor (NOTIFICATION_NEW).', ['sock', 'ws', 'notif', 'dbnot', 'fe'], ['-ws-sock', 'ws-notif', 'notif-db', '-fe-ws']],
+      ['Acepta y se abre el chat', 'Al confirmarse la asignación, :4321 abre el chat del pedido (POST /api/conversations) y avisa al cliente: «Kevin aceptó tu pedido».', ['ws', 'notif', 'dbnot', 'fe'], ['ws-notif', 'notif-db', '-fe-ws']],
+      ['Se escriben en vivo', 'CHAT_SEND viaja por Socket.IO a :4321, que lo guarda en :3004 (solo si es participante y el chat está abierto) y lo reparte a los dos con CHAT_MESSAGE.', ['fe', 'ws', 'notif', 'dbnot'], ['fe-ws', 'ws-notif', 'notif-db']],
+      ['La campana y el historial', 'El navegador pide la lista y el historial directo a notification-service :3004 (GET /api/notifications, /api/conversations/:id) y marca los avisos como leídos.', ['fe', 'notif', 'dbnot'], ['fe-notif', 'notif-db']],
+      ['Entregado: el chat se cierra', 'Al marcar Entregado (o al cancelar), :4321 avisa al cliente y cierra el chat: queda en solo lectura.', ['fe', 'ws', 'notif', 'dbnot'], ['fe-ws', 'ws-notif', 'notif-db', '-fe-ws']],
+    ] },
+    monitoreo: { titulo: 'Monitoreo y logs centralizados', corto: 'Monitoreo', pasos: [
+      ['Cada servicio escribe sus logs', 'winston (mensajes) y morgan (cada petición HTTP) escriben «fecha [NIVEL]: mensaje» en logs/<servicio>/, con rotación diaria.', ['auth', 'deliv', 'notif', 'order', 'ws', 'sock', 'logs'], []],
+      ['websocket-service los junta', 'Cada 2 segundos lee solo las líneas nuevas de los seis servicios y guarda 24 horas en memoria.', ['logs', 'ws'], ['logs-ws']],
+      ['Revisa la salud de cada servicio', 'Consulta GET /health en :3003, :3002, :3004 y :3001 (máximo 2 s cada uno) y comprueba que el TCP con :1234 siga abierto.', ['ws', 'auth', 'deliv', 'notif', 'order', 'sock'], ['h-auth', 'h-deliv', 'h-notif', 'h-order', 'ws-sock']],
+      ['El admin lo ve en vivo', 'El panel de Monitoreo pide /api/monitoring a :4321 y recibe LOG_ENTRIES por Socket.IO: estado de servicios, gráficos por nivel, errores y códigos HTTP.', ['ws', 'fe'], ['-fe-ws']],
+    ] },
+  }
+  const ORDEN = ['pedido', 'repartidor', 'google', 'admin', 'notificaciones', 'monitoreo']
+  const DUR = 5600
+  let esc0 = 'pedido', paso = 0, live = true, timer = null, sel = null, completo = false
+
+  const pasoBadges = (es, n) => Object.fromEntries(es.map((x) => [x.replace(/^-/, ''), String(n)]))
+  function marcarEscenario() {
+    for (const b of document.querySelectorAll('[data-s]')) b.setAttribute('aria-pressed', b.dataset.s === esc0)
+    $('#all').setAttribute('aria-pressed', completo)
+  }
+  function render() {
+    completo = false
+    const s = S[esc0], [t, d, ns, es] = s.pasos[paso]
+    sel = null
+    for (const g of gN.children) g.classList.remove('sel')
+    focus(ns, es, pasoBadges(es, paso + 1))
+    $('#cap').classList.remove('hide')
+    $('#capk').textContent = `${s.titulo} · paso ${paso + 1}/${s.pasos.length}`
+    $('#capt').textContent = t
+    $('#capd').textContent = d
+    const tl = $('#tl')
+    tl.style.setProperty('--dur', `${DUR}ms`)
+    tl.innerHTML = s.pasos.map((p, i) => `<button class="${i < paso ? 'done' : i === paso ? 'now' : ''}" aria-label="Paso ${i + 1}: ${esc(p[0])}" data-step="${i}"></button>`).join('')
+    marcarEscenario()
+    panel.innerHTML = `${ILUS[(PIL[esc0] || [])[paso]] || ''}
+      <span class="kind mono" style="color:var(--emph)">${esc(s.titulo)}</span>
+      <h2>Paso ${paso + 1}: ${esc(t)}</h2>`
+  }
+
+  // Vista completa: todos los pasos del escenario a la vez, numerados sobre cada conexión
+  function verCompleto() {
+    setLive(false)
+    completo = true
+    const s = S[esc0]
+    const nodos = [...new Set(s.pasos.flatMap((p) => p[2]))]
+    const conex = [], nums = {}
+    s.pasos.forEach((p, i) => p[3].forEach((x) => {
+      const id = x.replace(/^-/, '')
+      if (!nums[id]) { nums[id] = []; conex.push(x) }
+      if (!nums[id].includes(i + 1)) nums[id].push(i + 1)
+    }))
+    const badges = Object.fromEntries(Object.entries(nums).map(([id, ns]) => [id, ns.join('·')]))
+    focus(nodos, conex, badges)
+    $('#cap').classList.remove('hide')
+    $('#capk').textContent = `Vista completa · ${s.pasos.length} pasos · ${nodos.length} piezas`
+    $('#capt').textContent = s.titulo
+    $('#capd').textContent = `Puertos que intervienen: ${[...new Set(nodos.filter((id) => N[id].port !== '—').map((id) => `${nombre(id)} :${N[id].port}`))].join(' · ')}`
+    $('#tl').innerHTML = ''
+    marcarEscenario()
+    panel.innerHTML = `
+      ${ILUS[(PIL[esc0] || [])[0]] || ''}<span class="kind mono" style="color:var(--emph)">Vista completa</span>
+      <h2>${esc(s.titulo)}</h2>
+      <ol class="st">${s.pasos.map((p, i) => `<li><button data-pv="${i}"><b>${i + 1}</b><span><strong>${esc(p[0])}</strong></span></button></li>`).join('')}</ol>
+      <button class="tb" id="volver">▶ Reproducir paso a paso</button>`
+    s._badges = badges; s._nodos = nodos; s._conex = conex
+  }
+
+  function avanzar() {
+    if (paso < S[esc0].pasos.length - 1) paso += 1
+    else { esc0 = ORDEN[(ORDEN.indexOf(esc0) + 1) % ORDEN.length]; paso = 0 }
+    render()
+  }
+  function setLive(on) {
+    live = on
+    clearInterval(timer); timer = null
+    $('#live').setAttribute('aria-pressed', on)
+    $('#canvas').classList.toggle('paused', !on)
+    if (on) timer = setInterval(avanzar, DUR)
+  }
+  function goStep(i) {
+    const n = S[esc0].pasos.length
+    if (i >= n) { esc0 = ORDEN[(ORDEN.indexOf(esc0) + 1) % ORDEN.length]; paso = 0 }
+    else if (i < 0) { esc0 = ORDEN[(ORDEN.indexOf(esc0) + ORDEN.length - 1) % ORDEN.length]; paso = S[esc0].pasos.length - 1 }
+    else paso = i
+    render()
+    if (live) setLive(true)
+  }
+  function select(id) {
+    setLive(false)
+    completo = false; marcarEscenario()
+    sel = id
+    for (const g of gN.children) g.classList.toggle('sel', g.dataset.id === id)
+    const es = E.filter((e) => !e.hid && (e.a === id || e.b === id))
+    focus([id, ...es.map((e) => (e.a === id ? e.b : e.a))], es.map((e) => (e.a === id ? e.id : '-' + e.id)))
+    $('#cap').classList.add('hide')
+    passport(id)
+  }
+  function grupo(ids, titulo, texto) {
+    setLive(false)
+    completo = false; marcarEscenario()
+    const es = E.filter((e) => !e.hid && (ids.includes(e.a) || ids.includes(e.b)))
+    focus([...new Set([...ids, ...es.flatMap((e) => [e.a, e.b])])], es.map((e) => e.id))
+    $('#cap').classList.add('hide')
+    panel.innerHTML = `<span class="kind mono" style="color:var(--db)">${esc(titulo)}</span><h2>${esc(titulo)}</h2><p>${esc(texto)}</p><div class="links">${ids.map(chip).join('')}</div><button class="tb" id="volver">▶ Volver al recorrido</button>`
+  }
+  function volver() { render(); setLive(true) }
+
+  // ---------- Mapa de puertos ----------
+  const PUERTOS = [
+    ['fe', 'frontend', ':5173'], ['order', 'order-service', ':3001'], ['deliv', 'delivery-service', ':3002'], ['auth', 'auth-service', ':3003'],
+    ['notif', 'notification-service', ':3004'], ['ws', 'websocket-service', ':4321'], ['sock', 'socket-service', ':1234 tcp'],
+    ['pg', 'postgresql', ':5432 · pc :5434'], ['ext', 'externos', ':443'],
+  ]
+  $('#ports').innerHTML = '<span class="ports-t mono">puertos</span>' + PUERTOS.map(([id, n, p]) => {
+    const c = id === 'pg' ? 'var(--db)' : id === 'ext' ? 'var(--ex)' : COLOR[N[id].c]
+    return `<button data-port="${id}"><i style="background:${c}"></i>${esc(n)} <b style="color:${c}">${esc(p)}</b></button>`
+  }).join('')
+
+  // ---------- Zoom y arrastre ----------
+  const VB = { x: 0, y: 0, w: 1200, h: 816 }
+  let vb = { ...VB }
+  const apply = () => svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`)
+  const clamp = () => { vb.x = Math.max(0, Math.min(VB.w - vb.w, vb.x)); vb.y = Math.max(0, Math.min(VB.h - vb.h, vb.y)) }
+  function zoom(f, cx = vb.x + vb.w / 2, cy = vb.y + vb.h / 2) {
+    const w = Math.max(320, Math.min(VB.w, vb.w * f)), h = w * (VB.h / VB.w)
+    vb = { x: cx - (cx - vb.x) * (w / vb.w), y: cy - (cy - vb.y) * (h / vb.h), w, h }
+    clamp(); apply()
+  }
+  const reset = () => { vb = { ...VB }; apply() }
+  const canvas = $('#canvas')
+  canvas.addEventListener('wheel', (ev) => {
+    if (!ev.ctrlKey && !ev.metaKey && vb.w === VB.w) return
+    ev.preventDefault()
+    const r = svg.getBoundingClientRect()
+    zoom(ev.deltaY < 0 ? 0.85 : 1.18, vb.x + ((ev.clientX - r.left) / r.width) * vb.w, vb.y + ((ev.clientY - r.top) / r.height) * vb.h)
+  }, { passive: false })
+  let drag = null
+  svg.addEventListener('pointerdown', (ev) => {
+    if (vb.w === VB.w || ev.target.closest('.n')) return
+    drag = { x: ev.clientX, y: ev.clientY, vx: vb.x, vy: vb.y }
+    svg.setPointerCapture(ev.pointerId); canvas.classList.add('drag')
+  })
+  svg.addEventListener('pointermove', (ev) => {
+    if (!drag) return
+    const r = svg.getBoundingClientRect()
+    vb.x = drag.vx - ((ev.clientX - drag.x) / r.width) * vb.w
+    vb.y = drag.vy - ((ev.clientY - drag.y) / r.height) * vb.h
+    clamp(); apply()
+  })
+  const endDrag = () => { drag = null; canvas.classList.remove('drag') }
+  svg.addEventListener('pointerup', endDrag); svg.addEventListener('pointercancel', endDrag)
+
+  // ---------- Eventos ----------
+  gN.addEventListener('click', (ev) => { const g = ev.target.closest('.n'); if (g) (sel === g.dataset.id ? volver() : select(g.dataset.id)) })
+  gN.addEventListener('keydown', (ev) => { const g = ev.target.closest('.n'); if (g && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); select(g.dataset.id) } })
+  panel.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-go]'); if (b) return select(b.dataset.go)
+    if (ev.target.closest('#volver')) volver()
+    if (ev.target.closest('#verTodo')) verCompleto()
+    const pv = ev.target.closest('[data-pv]')
+    if (pv) { esc0Paso(Number(pv.dataset.pv)) }
+  })
+  // Vista completa: al pasar por un paso se aísla; al salir vuelve todo
+  const esc0Paso = (i) => { const p = S[esc0].pasos[i]; focus(p[2], p[3], pasoBadges(p[3], i + 1)) }
+  panel.addEventListener('pointerover', (ev) => { const pv = ev.target.closest('[data-pv]'); if (pv && completo) esc0Paso(Number(pv.dataset.pv)) })
+  panel.addEventListener('focusin', (ev) => { const pv = ev.target.closest('[data-pv]'); if (pv && completo) esc0Paso(Number(pv.dataset.pv)) })
+  panel.addEventListener('pointerleave', () => { if (completo) { const s = S[esc0]; focus(s._nodos, s._conex, s._badges) } })
+  $('#all').addEventListener('click', () => (completo ? volver() : verCompleto()))
+  $('#ports').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-port]'); if (!b) return
+    const id = b.dataset.port
+    if (id === 'pg') grupo(['dbauth', 'dbdel', 'dbnot', 'dbord'], 'PostgreSQL 16 · :5432', 'Un solo contenedor postgres:16 con cuatro bases, una por servicio. Dentro de Docker se usa :5432; desde tu PC, :5434.')
+    else if (id === 'ext') grupo(['google', 'osm', 'nomi', 'osrm'], 'Servicios externos · :443', 'Todo por HTTPS :443. Google lo llama auth-service (servidor a servidor); los mapas, direcciones y rutas los pide el navegador.')
+    else select(id)
+  })
+  $('#tl').addEventListener('click', (ev) => { const b = ev.target.closest('[data-step]'); if (b) goStep(Number(b.dataset.step)) })
+  $('#live').addEventListener('click', () => { if (live) setLive(false); else volver() })
+  for (const b of document.querySelectorAll('[data-s]')) b.addEventListener('click', () => { esc0 = b.dataset.s; paso = 0; render(); setLive(true) })
+  $('#prev').addEventListener('click', () => goStep(paso - 1))
+  $('#next').addEventListener('click', () => goStep(paso + 1))
+  $('#zin').addEventListener('click', () => zoom(0.8))
+  $('#zout').addEventListener('click', () => zoom(1.25))
+  $('#z0').addEventListener('click', reset)
+  $('#motion').addEventListener('click', (ev) => {
+    const quieto = svg.classList.toggle('still')
+    ev.currentTarget.setAttribute('aria-pressed', String(!quieto))
+  })
+  const presentar = () => {
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+    else canvas.requestFullscreen?.().catch(() => {})
+  }
+  $('#present').addEventListener('click', presentar)
+
+  const tip = $('#tip')
+  gE.addEventListener('pointermove', (ev) => {
+    const g = ev.target.closest('.e'); if (!g) return
+    const e = byId[g.dataset.id]
+    tip.textContent = `${conPuerto(e.a)} ${e.both ? '↔' : '→'} ${conPuerto(e.b)} · ${e.info}`
+    tip.style.display = 'block'
+    tip.style.left = Math.min(innerWidth - 310, ev.clientX + 14) + 'px'
+    tip.style.top = ev.clientY + 16 + 'px'
+  })
+  gE.addEventListener('pointerleave', () => { tip.style.display = 'none' })
+
+  const q = $('#q')
+  const buscar = (t) => Object.keys(N).filter((id) => `${nombre(id)} ${N[id].t} ${N[id].s || ''} ${N[id].sd || ''} ${N[id].port} ${N[id].tech.join(' ')}`.toLowerCase().includes(t))
+  q.addEventListener('input', () => {
+    const t = q.value.trim().toLowerCase()
+    if (!t) return volver()
+    setLive(false); $('#cap').classList.add('hide')
+    focus(buscar(t), [])
+  })
+  q.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') { const h = buscar(q.value.trim().toLowerCase())[0]; if (h) select(h) }
+    if (ev.key === 'Escape') { q.value = ''; q.blur(); volver() }
+  })
+  document.addEventListener('keydown', (ev) => {
+    if (ev.target.matches('input')) return
+    if (ev.key === '/') { ev.preventDefault(); q.focus() }
+    else if (ev.key === ' ' && !ev.target.closest('button,[role=button]')) { ev.preventDefault(); live ? setLive(false) : volver() }
+    else if (ev.key === 'ArrowRight') goStep(paso + 1)
+    else if (ev.key === 'ArrowLeft') goStep(paso - 1)
+    else if (ev.key === '+' || ev.key === '=') zoom(0.8)
+    else if (ev.key === '-') zoom(1.25)
+    else if (ev.key === '0') reset()
+    else if (ev.key === 'f' || ev.key === 'F') presentar()
+    else if (ev.key === 'a' || ev.key === 'A') (completo ? volver() : verCompleto())
+    else if (ev.key === 'Escape') volver()
+  })
+
+  // ---------- Tablas ----------
+  const filas = [
+    ['fe', 'frontend', '5173', 'HTTP (servidor de Vite)', 'React 19, Vite, Tailwind CSS 4, Leaflet 1.9 + react-leaflet 5, socket.io-client 4.8', 'navegador', '1.3.0'],
+    ['order', 'order-service', '3001', 'HTTP REST + cliente TCP', 'Express 5, Prisma 6, jsonwebtoken, node:net', 'delivery_order_db', '2.0.0'],
+    ['deliv', 'delivery-service', '3002', 'HTTP REST', 'Express 5, Prisma 6, jsonwebtoken', 'delivery_delivery_db', '1.2.0'],
+    ['auth', 'auth-service', '3003', 'HTTP REST + OAuth 2.0', 'Express 5, Prisma 6, bcryptjs, jsonwebtoken, Google OAuth', 'delivery_auth_db', '1.1.0'],
+    ['notif', 'notification-service', '3004', 'HTTP REST', 'Express 5, Prisma 6, jsonwebtoken', 'delivery_notification_db', '1.1.0'],
+    ['ws', 'websocket-service', '4321', 'Socket.IO + HTTP + cliente TCP', 'Socket.IO 4.8, Express 5, jsonwebtoken, lector de logs', 'memoria (logs 24 h)', '1.3.0'],
+    ['sock', 'socket-service', '1234', 'TCP (JSON Lines)', 'node:net, zod 4', 'memoria', '1.1.0'],
+    ['dbord', 'PostgreSQL', '5432 / 5434', 'PostgreSQL', 'postgres:16 (imagen Docker)', '4 bases', '16'],
+  ]
+  const tb = $('#tabla')
+  tb.innerHTML = filas.map((f) => `<tr data-go="${f[0]}" tabindex="0"><td><span class="sw" style="border-color:${COLOR[N[f[0]].c]};background:${COLOR[N[f[0]].c]}"></span><strong>${esc(f[1])}</strong></td><td class="p">${esc(f[2])}</td><td>${esc(f[3])}</td><td>${esc(f[4])}</td><td>${esc(f[5])}</td><td class="mono">${esc(f[6])}</td></tr>`).join('')
+  const irA = (tr) => { select(tr.dataset.go); canvas.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' }) }
+  tb.addEventListener('click', (ev) => { const tr = ev.target.closest('tr'); if (tr) irA(tr) })
+  tb.addEventListener('keydown', (ev) => { const tr = ev.target.closest('tr'); if (tr && ev.key === 'Enter') irA(tr) })
+
+  const comunes = [
+    ['Node.js 22 + Express 5', 'Todos los servicios del backend; en Docker usan la imagen node:22-slim.'],
+    ['Docker Compose', 'Un comando levanta los 8 contenedores; cada servicio crea sus tablas con prisma db push al arrancar.'],
+    ['JWT compartido', 'Un mismo JWT_SECRET en todos; roles CUSTOMER, DELIVERY_PERSON y ADMIN, token de 2 horas.'],
+    ['Una base por servicio', 'Con Prisma 6, cada servicio lee y escribe solo su base: ninguno toca la de otro.'],
+    ['bcrypt', 'Contraseñas guardadas solo como hash; el admin puede asignar una nueva, nunca verla.'],
+    ['Campana y chat', 'Los avisos y mensajes se guardan en notification-service y llegan en vivo por una conexión Socket.IO propia (canal de notificaciones).'],
+    ['winston + morgan', 'Logs con el mismo formato en todos; websocket-service los junta para Monitoreo.'],
+  ]
+  $('#comunes').innerHTML = comunes.map(([t, d]) => `<div><h3>${t}</h3><p>${d}</p></div>`).join('')
+
+  render()
+  setLive(true)
+}
+</script>
+</body>
+</html>

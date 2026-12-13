@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docker Compose en J&amp;D Delivery</title>
+<meta name="claude:search" content="Esquema didáctico de cómo Docker Compose levanta los 8 contenedores de J&amp;D Delivery con un solo comando: el desarrollador ejecuta docker compose up, Compose lee docker-compose.yml, crea la red y el volumen, arranca postgres, socket-service, auth, order, delivery, notification, websocket y frontend en orden, y la app queda lista en localhost:5173. Animación paso a paso.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f6f8fb;--ink:#0f172a;--muted:#5b6474;--line:#cbd5e1;--card:#fff;--blue:#2563eb;--green:#16a34a;--green-s:#dcfce7;
+--db:#7c3aed;--db-f:#f1ebff;--be:#059669;--be-f:#e3f7ef;--mb:#ea580c;--mb-f:#fff0e4;--fe:#0891b2;--fe-f:#e0f6fb;--term:#0f172a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,-apple-system,'Segoe UI',system-ui,sans-serif}
+.mono{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace}
+.wrap{max-width:1500px;margin:0 auto;padding:24px max(3vw,16px) 48px}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.ctrl .tip{margin-left:auto;color:var(--muted);font-size:14.5px}
+.ctrl button{min-height:42px;padding:6px 16px;border:1px solid var(--line);background:#fff;border-radius:10px;font:600 15px Inter,system-ui,sans-serif;color:var(--ink);cursor:pointer}
+.ctrl button:hover{border-color:var(--blue)}
+.ctrl button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.board{background:#fff;border:1px solid var(--line);border-radius:18px;padding:8px;box-shadow:0 10px 30px -18px rgba(15,23,42,.35)}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:Inter,system-ui,sans-serif;fill:var(--ink)}
+.t-mono{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace}
+.muted{fill:var(--muted)}
+/* flechas y pasos */
+.arrow{fill:none;stroke:var(--blue);stroke-width:3;stroke-linecap:round;opacity:.25;transition:opacity .4s}
+.arrow.back{stroke:var(--green)}
+.flow{fill:none;stroke:var(--blue);stroke-width:3.5;stroke-linecap:round;stroke-dasharray:.06 .94;opacity:0;animation:flow 1.4s linear infinite}
+.flow.back{stroke:var(--green)}
+@keyframes flow{from{stroke-dashoffset:0}to{stroke-dashoffset:-1}}
+.on .arrow{opacity:1}.on .flow{opacity:1}
+.num circle{fill:#fff;stroke:var(--blue);stroke-width:2.5;transition:fill .3s}
+.num text{fill:var(--blue);font-weight:800;font-size:17px}
+.num.back circle{stroke:var(--green)}.num.back text{fill:var(--green)}
+.on .num circle{fill:var(--blue)}.on .num text{fill:#fff}
+.on .num.back circle{fill:var(--green)}
+.lbl{font-size:14px;font-weight:600}
+.step{opacity:.45;transition:opacity .4s}
+.step.on{opacity:1}
+/* contenedores */
+.ct rect.box{stroke-width:2;transition:filter .4s,stroke-width .3s}
+.ct .tag{font-size:11px;font-weight:700}
+.ct .nm{font-size:13.5px;font-weight:700}
+.ct .pt{font-size:13px;font-weight:700}
+.ct{opacity:.35;transition:opacity .45s}
+.ct.up{opacity:1}
+.ct.up rect.box{stroke-width:3;filter:drop-shadow(0 6px 10px rgba(15,23,42,.14))}
+.ord circle{stroke:#fff;stroke-width:2}
+.ord text{fill:#fff;font-weight:800;font-size:13px}
+/* lista de servicios en ejecución */
+.row{opacity:.25;transition:opacity .45s}
+.row.up{opacity:1}
+.row .st{fill:var(--green);font-weight:700;font-size:12.5px}
+.row circle{fill:#cbd5e1;transition:fill .3s}
+.row.up circle{fill:var(--green)}
+/* panel de detalle */
+.lay{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:14px;align-items:start}
+.panel{position:sticky;top:12px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:0 10px 30px -18px rgba(15,23,42,.35);--kw-bg:#eff6ff;--kw-ink:#1d4ed8;--kw-line:#bfdbfe}
+.panel .pk{margin:12px 0 0;font-size:12px;font-weight:800;letter-spacing:.06em;color:var(--kw-ink)}
+.panel h2{margin:2px 0 0;font-size:21px;line-height:1.2}
+.panel .ps{margin:2px 0 10px;color:var(--muted);font:600 13.5px 'JetBrains Mono',ui-monospace,Consolas,monospace}
+.panel .pd{margin:10px 0 0;font-size:15px}
+.panel .ph{margin:8px 0 0;color:var(--muted);font-size:14px}
+.panel .pd,.panel .ph{display:none}
+.panel .fade{animation:pIn .35s ease-out}
+@keyframes pIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (max-width:1100px){.lay{grid-template-columns:1fr}.panel{position:static}.ctrl .tip{margin-left:0;width:100%}}
+/* elementos que se pueden tocar */
+.ct,[data-i]{cursor:pointer}
+.ct:hover rect.box,.ct:focus-visible rect.box,.ct.sel rect.box{stroke-width:4.5}
+.ct:focus-visible,[data-i]:focus-visible{outline:none}
+.ct.sel rect.box{filter:drop-shadow(0 0 10px rgba(37,99,235,.55))}
+[data-i]:hover,[data-i]:focus-visible{filter:drop-shadow(0 0 6px rgba(37,99,235,.45))}
+[data-i].sel{filter:drop-shadow(0 0 9px rgba(37,99,235,.75))}
+.ct .pulse{fill:none;stroke-width:2;opacity:0;pointer-events:none}
+.ct.sel .pulse{animation:ctPulse 1.6s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes ctPulse{0%{transform:scale(1);opacity:.8}100%{transform:scale(1.14);opacity:0}}
+/* Ilustraciones animadas */
+.ilus{display:block;width:100%;height:auto;border-radius:14px}
+.ilus .il-drop{animation:ilDrop 1.8s ease-in infinite}
+.ilus .il-ring{animation:ilRing 1.8s ease-out infinite;transform-box:fill-box;transform-origin:center}
+.ilus .il-pop{animation:ilPop 2.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.ilus .il-swing{animation:ilSwing 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 0}
+.ilus .il-ride{animation:ilRide 3.2s ease-in-out infinite alternate}
+.ilus .il-dash{stroke-dasharray:6 6;animation:ilDash .9s linear infinite}
+.ilus .il-in{animation:ilIn 3s ease-out infinite both}
+.ilus .il-blink{animation:ilBlink 1s steps(1) infinite}
+.ilus .il-fade{animation:ilFade 3s ease-in-out infinite}
+.ilus .il-scan{animation:ilScan 3s steps(6) infinite}
+.ilus .il-wave{animation:ilFade 1.2s ease-in-out infinite}
+.ilus .il-draw{stroke-dasharray:1;animation:ilDraw 2.6s ease-in-out infinite}
+@keyframes ilDrop{0%{transform:translateY(-10px);opacity:0}25%{opacity:1}75%{transform:translateY(12px);opacity:1}100%{transform:translateY(14px);opacity:0}}
+@keyframes ilRing{0%{transform:scale(.8);opacity:.9}100%{transform:scale(1.9);opacity:0}}
+@keyframes ilPop{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}
+@keyframes ilSwing{0%,100%{transform:rotate(0)}20%{transform:rotate(12deg)}40%{transform:rotate(-10deg)}60%{transform:rotate(6deg)}80%{transform:rotate(-3deg)}}
+@keyframes ilRide{from{transform:translateX(0)}to{transform:translateX(190px)}}
+@keyframes ilDash{to{stroke-dashoffset:-12}}
+@keyframes ilIn{0%{opacity:0;transform:translateY(6px)}15%,85%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes ilBlink{50%{opacity:0}}
+@keyframes ilFade{0%,100%{opacity:1}50%{opacity:.2}}
+@keyframes ilScan{from{transform:translateY(0)}to{transform:translateY(96px)}}
+@keyframes ilDraw{0%{stroke-dashoffset:1}60%,100%{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){.ilus *{animation:none!important}}
+.kw{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.kw li{font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--kw-bg,#eff6ff);color:var(--kw-ink,#1d4ed8);border:1px solid var(--kw-line,#bfdbfe)}
+@media (prefers-reduced-motion:reduce){.flow{animation:none;opacity:0!important}.ct,.row,.arrow,.step{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="ctrl" role="toolbar" aria-label="Controles de la animación">
+    <button id="play" aria-pressed="true">⏸ Pausar</button>
+    <button id="prev" aria-label="Paso anterior">‹ Anterior</button>
+    <button id="next" aria-label="Paso siguiente">Siguiente ›</button>
+    <button id="all">Ver todo junto</button>
+    <span class="tip">👆 Toca cualquier contenedor o dibujo para ver qué hace</span>
+  </div>
+
+  <div class="lay">
+
+  <div class="board">
+  <svg id="svg" viewBox="0 0 1200 712" role="img" aria-label="El desarrollador ejecuta docker compose up --build -d. Docker Compose lee docker-compose.yml, que define 8 servicios. Construye las imágenes, crea la red interna y el volumen pgdata, y arranca los 8 contenedores en orden: 1 postgres, 2 socket-service, 3 auth, order, delivery y notification, 4 websocket-service y 5 frontend. Quedan 8 contenedores en ejecución y la aplicación lista en localhost:5173.">
+    <defs>
+      <marker id="ab" markerWidth="12" markerHeight="10" refX="10" refY="5" orient="auto"><path d="M0 0 L12 5 L0 10 z" fill="#2563eb"/></marker>
+      <marker id="ag" markerWidth="12" markerHeight="10" refX="10" refY="5" orient="auto"><path d="M0 0 L12 5 L0 10 z" fill="#16a34a"/></marker>
+    </defs>
+
+    <!-- docker-compose.yml -->
+    <g class="step" data-s="2">
+      <g data-i="yml"><g transform="translate(540 18)">
+        <path d="M0 0 H92 L120 28 V110 H0 Z" fill="#eff6ff" stroke="#2563eb" stroke-width="2.5"/>
+        <path d="M92 0 V28 H120" fill="#dbeafe" stroke="#2563eb" stroke-width="2.5"/>
+        <rect x="18" y="44" width="84" height="26" rx="6" fill="#2563eb"/>
+        <text x="60" y="62" text-anchor="middle" style="fill:#fff;font-weight:800;font-size:14px" class="t-mono">YML</text>
+        <rect x="18" y="80" width="60" height="6" rx="3" fill="#bfdbfe"/><rect x="18" y="92" width="80" height="6" rx="3" fill="#bfdbfe"/>
+      </g>
+      <text x="600" y="150" text-anchor="middle" class="t-mono" style="font-weight:700;font-size:16px">docker-compose.yml</text>
+      <text x="600" y="170" text-anchor="middle" class="muted" style="font-size:13.5px">define 8 servicios, red, volumen y orden</text></g>
+      <path class="arrow" d="M600 222 V184" marker-end="url(#ab)"/>
+      <path class="flow" pathLength="1" d="M600 222 V184"/>
+      <g class="num" transform="translate(630 203)"><circle r="16"/><text y="6" text-anchor="middle">2</text></g>
+      <text x="656" y="208" class="lbl">Lee la configuración</text>
+    </g>
+
+    <!-- Desarrollador y terminal -->
+    <g class="step" data-s="1">
+      <g data-i="dev"><g transform="translate(62 330)">
+        <circle cx="40" cy="22" r="20" fill="#fde68a" stroke="#0f172a" stroke-width="2"/>
+        <path d="M14 18 q26 -26 52 0" fill="#92400e"/>
+        <path d="M4 92 q0 -42 36 -42 q36 0 36 42 z" fill="#93c5fd" stroke="#0f172a" stroke-width="2"/>
+        <rect x="14" y="70" width="52" height="30" rx="4" fill="#475569"/>
+        <rect x="6" y="98" width="68" height="6" rx="3" fill="#334155"/>
+      </g>
+      <text x="102" y="460" text-anchor="middle" style="font-weight:700;font-size:15px">Desarrollador</text>
+
+      <rect x="170" y="352" width="150" height="86" rx="10" fill="#0f172a"/>
+      <circle cx="184" cy="364" r="4" fill="#f87171"/><circle cx="196" cy="364" r="4" fill="#fbbf24"/><circle cx="208" cy="364" r="4" fill="#4ade80"/>
+      <text x="182" y="392" class="t-mono" style="fill:#4ade80;font-size:12.5px;font-weight:700">$ docker compose</text>
+      <text x="182" y="412" class="t-mono" style="fill:#e2e8f0;font-size:12.5px;font-weight:700">  up --build -d</text>
+      <text x="245" y="460" text-anchor="middle" style="font-weight:600;font-size:13.5px">Ejecuta un comando</text></g>
+
+      <path class="arrow" d="M146 395 H164" marker-end="url(#ab)"/>
+      <path class="arrow" d="M322 395 H346" marker-end="url(#ab)"/>
+      <path class="flow" pathLength="1" d="M146 395 H164"/>
+      <path class="flow" pathLength="1" d="M322 395 H346"/>
+      <g class="num" transform="translate(245 312)"><circle r="16"/><text y="6" text-anchor="middle">1</text></g>
+      <text x="245" y="292" text-anchor="middle" class="lbl">Inicia todo</text>
+    </g>
+
+    <!-- Orquestación -->
+    <g class="step" data-s="3" id="orq">
+      <rect x="352" y="240" width="500" height="404" rx="18" fill="#f8fafc" stroke="#64748b" stroke-width="2" stroke-dasharray="8 6"/>
+      <rect x="462" y="226" width="280" height="30" rx="15" fill="#fff" stroke="#64748b" stroke-width="2"/>
+      <text x="602" y="246" text-anchor="middle" style="font-weight:800;font-size:14.5px">Orquestación con Docker Compose</text>
+      <g id="cts"></g>
+      <!-- red, volumen, logs -->
+      <g transform="translate(370 584)">
+        <g data-i="red"><rect width="150" height="44" rx="10" fill="#fff" stroke="#cbd5e1"/>
+        <circle cx="20" cy="22" r="5" fill="#2563eb"/><circle cx="34" cy="14" r="4" fill="#2563eb"/><circle cx="34" cy="30" r="4" fill="#2563eb"/>
+        <path d="M20 22 L34 14 M20 22 L34 30" stroke="#2563eb" stroke-width="2"/>
+        <text x="48" y="19" style="font-weight:700;font-size:12.5px">1 red interna</text>
+        <text x="48" y="34" class="muted" style="font-size:11px">por nombre</text></g>
+        <g data-i="volumen"><rect x="164" width="150" height="44" rx="10" fill="#fff" stroke="#cbd5e1"/>
+        <ellipse cx="186" cy="14" rx="10" ry="4" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
+        <path d="M176 14 V30 a10 4 0 0 0 20 0 V14" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
+        <text x="204" y="19" style="font-weight:700;font-size:12.5px">volumen pgdata</text>
+        <text x="204" y="34" class="muted" style="font-size:11px">la base no se pierde</text></g>
+        <g data-i="logs"><rect x="328" width="136" height="44" rx="10" fill="#fff" stroke="#cbd5e1"/>
+        <path d="M342 12 h10 l4 4 h16 v18 h-30 z" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+        <text x="380" y="19" style="font-weight:700;font-size:12.5px">./logs</text>
+        <text x="380" y="34" class="muted" style="font-size:11px">en tu PC</text></g>
+      </g>
+      <path class="arrow" d="M856 395 H900" marker-end="url(#ab)"/>
+      <path class="flow" pathLength="1" d="M856 395 H900"/>
+      <g class="num" transform="translate(879 364)"><circle r="16"/><text y="6" text-anchor="middle">3</text></g>
+      <text x="1042" y="246" text-anchor="middle" class="lbl">Construye y arranca en orden</text>
+    </g>
+
+    <!-- Servicios en ejecución -->
+    <g class="step" data-s="3" id="psbox"><g data-i="ps">
+      <rect x="906" y="258" width="272" height="318" rx="14" fill="#fff" stroke="#cbd5e1" stroke-width="2"/>
+      <text x="1042" y="284" text-anchor="middle" style="font-weight:800;font-size:15px">Contenedores en ejecución</text>
+      <text x="1042" y="302" text-anchor="middle" class="muted t-mono" style="font-size:11.5px">docker compose ps</text>
+      <g id="rows"></g>
+    </g></g>
+
+    <!-- Vuelta: app lista -->
+    <g class="step" data-s="4">
+      <path class="arrow back" d="M1042 580 V682 H102 V474" marker-end="url(#ag)"/>
+      <path class="flow back" pathLength="1" d="M1042 580 V682 H102 V474"/>
+      <g class="num back" transform="translate(470 682)"><circle r="16"/><text y="6" text-anchor="middle">4</text></g>
+      <g data-i="listo"><rect x="496" y="666" width="390" height="32" rx="16" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5"/>
+      <text x="512" y="687" style="font-weight:700;font-size:14px;fill:#166534">App lista: abre</text>
+      <text x="628" y="687" class="t-mono" style="font-weight:700;font-size:14px;fill:#166534">http://localhost:5173</text></g>
+    </g>
+  </svg>
+  </div>
+
+  <aside class="panel" aria-live="polite">
+    <div id="pin"></div>
+  </aside>
+  </div>
+
+</div>
+
+<script>
+  // ---------- Ilustraciones animadas (compartidas por las tres páginas) ----------
+  const ILUS = (() => {
+    const F = 'Inter,system-ui,sans-serif'
+    const T = (x, y, s, c = '#0f172a', z = 11, w = 700, a = 'middle') =>
+      `<text x="${x}" y="${y}" text-anchor="${a}" style="fill:${c};font:${w} ${z}px ${F}">${s}</text>`
+    const M = (x, y, s, c = '#0f172a', z = 10, a = 'start') =>
+      `<text x="${x}" y="${y}" text-anchor="${a}" style="fill:${c};font:700 ${z}px 'JetBrains Mono',ui-monospace,Consolas,monospace">${s}</text>`
+    const wrap = (inner, bg) =>
+      `<svg class="ilus" viewBox="0 0 300 160" aria-hidden="true"><rect width="300" height="160" rx="14" fill="${bg}"/>${inner}</svg>`
+    const cyl = (x, y, c, l, d = 0) =>
+      `<circle class="il-drop" style="animation-delay:${d}s" cx="${x}" cy="${y - 16}" r="4" fill="${c}"/>` +
+      `<ellipse cx="${x}" cy="${y}" rx="22" ry="7" fill="#fff" stroke="${c}" stroke-width="2"/>` +
+      `<path d="M${x - 22} ${y} V${y + 34} a22 7 0 0 0 44 0 V${y}" fill="#fff" stroke="${c}" stroke-width="2"/>` + T(x, y + 25, l, c, 9.5)
+    const moto = (x, y, c = '#2563eb') =>
+      `<g><circle cx="${x - 10}" cy="${y + 8}" r="6" fill="#fff" stroke="#0f172a" stroke-width="2.5"/><circle cx="${x + 12}" cy="${y + 8}" r="6" fill="#fff" stroke="#0f172a" stroke-width="2.5"/>` +
+      `<path d="M${x - 10} ${y + 8} L${x - 2} ${y - 3} H${x + 7} L${x + 12} ${y + 8}" fill="none" stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round"/>` +
+      `<rect x="${x - 19}" y="${y - 16}" width="14" height="12" rx="2" fill="${c}"/><circle cx="${x + 3}" cy="${y - 13}" r="4.5" fill="#fde68a" stroke="#0f172a" stroke-width="1.5"/></g>`
+    const cubo = (x, y, c, l) =>
+      `<path d="M${x} ${y - 13} L${x + 13} ${y - 6} V${y + 8} L${x} ${y + 15} L${x - 13} ${y + 8} V${y - 6} Z" fill="#fff" stroke="${c}" stroke-width="2" stroke-linejoin="round"/>` +
+      `<path d="M${x - 13} ${y - 6} L${x} ${y + 1} L${x + 13} ${y - 6} M${x} ${y + 1} V${y + 15}" fill="none" stroke="${c}" stroke-width="2"/>` + (l ? T(x, y + 30, l, c, 9.5) : '')
+    const nav = (x, y, w, h, url, c = '#0891b2') =>
+      `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="#fff" stroke="${c}" stroke-width="2"/>` +
+      `<rect x="${x}" y="${y}" width="${w}" height="18" rx="8" fill="${c}"/><rect x="${x}" y="${y + 10}" width="${w}" height="8" fill="${c}"/>` +
+      `<circle cx="${x + 9}" cy="${y + 9}" r="2.5" fill="#fff"/><circle cx="${x + 17}" cy="${y + 9}" r="2.5" fill="#fff"/>` +
+      `<rect x="${x + 26}" y="${y + 4}" width="${w - 34}" height="10" rx="5" fill="#fff" opacity=".9"/>` + M(x + 31, y + 12, url, c, 7.5)
+    const flecha = (d, c = '#2563eb') => `<path class="il-dash" d="${d}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/>`
+
+    return {
+      db: wrap(
+        T(150, 22, '1 servidor PostgreSQL · 4 bases', '#6d28d9', 12) +
+        `<rect x="22" y="32" width="256" height="78" rx="12" fill="#fff" stroke="#c4b5fd" stroke-width="2" stroke-dasharray="5 4"/>` +
+        cyl(62, 52, '#7c3aed', 'usuarios', 0) + cyl(122, 52, '#7c3aed', 'pedidos', .4) + cyl(182, 52, '#7c3aed', 'entregas', .8) + cyl(242, 52, '#7c3aed', 'avisos', 1.2) +
+        `<rect x="66" y="120" width="168" height="28" rx="14" fill="#7c3aed"/>` + T(150, 138, '💾 pgdata · no se pierde', '#fff', 11),
+        '#f5f3ff'),
+
+      despacho: wrap(
+        `<g stroke="#fed7aa" stroke-width="1">${[40, 80, 120].map((y) => `<path d="M10 ${y} H290"/>`).join('')}${[60, 120, 180, 240].map((x) => `<path d="M${x} 8 V152"/>`).join('')}</g>` +
+        flecha('M150 80 L78 46', '#ea580c') + flecha('M150 80 L226 52', '#ea580c') + flecha('M150 80 L206 122', '#ea580c') +
+        `<circle class="il-ring" cx="150" cy="80" r="18" fill="none" stroke="#ea580c" stroke-width="2"/>` +
+        `<path d="M150 98 C138 84 136 78 136 72 a14 14 0 0 1 28 0 c0 6 -2 12 -14 26z" fill="#ea580c"/><rect x="144" y="65" width="12" height="10" rx="2" fill="#fff"/>` +
+        moto(70, 44, '#ea580c') + moto(234, 50, '#ea580c') + moto(212, 124, '#ea580c') +
+        `<g opacity=".35">${moto(40, 132, '#94a3b8')}</g>` + T(40, 155, 'lejos', '#94a3b8', 9) +
+        `<g class="il-pop"><circle cx="252" cy="34" r="10" fill="#16a34a"/><path d="M247 34 l4 4 l7 -8" fill="none" stroke="#fff" stroke-width="2.5"/></g>` +
+        T(150, 152, 'ofrece a los 3 más cercanos', '#9a3412', 11),
+        '#fff7ed'),
+
+      auth: wrap(
+        `<rect x="16" y="34" width="84" height="92" rx="10" fill="#fff" stroke="#059669" stroke-width="2"/>` +
+        `<circle cx="58" cy="56" r="10" fill="#a7f3d0" stroke="#059669" stroke-width="2"/>` +
+        `<rect x="28" y="74" width="60" height="12" rx="4" fill="#ecfdf5" stroke="#6ee7b7"/>` + M(32, 83, 'kevin', '#065f46', 8) +
+        `<rect x="28" y="92" width="60" height="12" rx="4" fill="#ecfdf5" stroke="#6ee7b7"/>` + M(32, 101, '••••••••', '#065f46', 8) +
+        `<rect x="34" y="110" width="48" height="10" rx="5" fill="#059669"/>` +
+        flecha('M104 80 H126', '#059669') +
+        `<g class="il-pop"><rect x="132" y="66" width="36" height="30" rx="6" fill="#059669"/><path d="M140 66 v-8 a10 10 0 0 1 20 0 v8" fill="none" stroke="#059669" stroke-width="4"/><circle cx="150" cy="80" r="4" fill="#fff"/></g>` +
+        flecha('M174 80 H196', '#059669') +
+        `<rect x="200" y="46" width="86" height="68" rx="10" fill="#065f46"/>` + T(243, 68, 'JWT', '#6ee7b7', 15, 800) + M(212, 86, 'id · rol', '#d1fae5', 9) + M(212, 102, 'dura 2 h', '#d1fae5', 9) +
+        M(150, 146, 'contraseña → $2b$12$… (bcrypt)', '#065f46', 9, 'middle') + T(150, 22, 'login → candado → pase JWT', '#047857', 12),
+        '#ecfdf5'),
+
+      pedido: wrap(
+        `<path d="M18 22 H112 V140 l-8 -6 l-8 6 l-8 -6 l-8 6 l-8 -6 l-8 6 l-8 -6 l-8 6 l-8 -6 l-8 6 l-8 -6 l-6 6 Z" fill="#fff" stroke="#2563eb" stroke-width="2"/>` +
+        T(65, 40, 'Pedido #13', '#1d4ed8', 11) + M(28, 60, 'Pizza x2', '#334155', 9) + M(28, 76, 'Cola  x1', '#334155', 9) + M(28, 92, 'Envío', '#334155', 9) +
+        `<path d="M26 100 H104" stroke="#cbd5e1"/>` + M(28, 116, 'Total ✔', '#16a34a', 10) +
+        flecha('M122 80 H196', '#2563eb') +
+        `<g class="il-wave"><path d="M150 64 q8 16 0 32" fill="none" stroke="#93c5fd" stroke-width="2.5"/><path d="M160 58 q12 22 0 44" fill="none" stroke="#bfdbfe" stroke-width="2.5"/></g>` +
+        T(160, 120, 'NEW_ORDER', '#1d4ed8', 10) + T(160, 134, 'por TCP', '#64748b', 9, 600) +
+        `<rect x="202" y="52" width="82" height="56" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>` + T(243, 76, 'despacho', '#9a3412', 11) + M(243, 94, ':1234', '#ea580c', 10, 'middle') +
+        T(220, 22, 'valida y avisa', '#1d4ed8', 12),
+        '#eff6ff'),
+
+      entrega: wrap(
+        `<rect x="0" y="104" width="300" height="26" fill="#cbd5e1"/><path class="il-dash" d="M0 117 H300" stroke="#fff" stroke-width="2"/>` +
+        `<g class="il-ride">${moto(36, 92, '#059669')}</g>` +
+        `<path d="M262 104 V78 L278 66 L294 78 V104 Z" fill="#fde68a" stroke="#0f172a" stroke-width="2"/><rect x="273" y="88" width="10" height="16" fill="#92400e"/>` +
+        [['Asignado', 50, 0], ['En camino', 150, .8], ['Entregado', 250, 1.6]].map(([l, x, d]) =>
+          `<circle class="il-pop" style="animation-delay:${d}s" cx="${x}" cy="40" r="9" fill="#059669"/>` + T(x, 64, l, '#065f46', 10)).join('') +
+        `<path d="M59 40 H141 M159 40 H241" stroke="#6ee7b7" stroke-width="3"/>` + T(150, 150, 'historial de estados de la entrega', '#065f46', 10.5),
+        '#f0fdf4'),
+
+      notif: wrap(
+        `<g class="il-swing"><path d="M62 104 c0-30 -2-58 30-58 s30 28 30 58 l10 10 h-80 z" fill="#fbbf24" stroke="#92400e" stroke-width="2"/><circle cx="92" cy="122" r="7" fill="#92400e"/></g>` +
+        `<g class="il-pop"><circle cx="120" cy="46" r="12" fill="#dc2626"/>${T(120, 51, '3', '#fff', 13, 800)}</g>` +
+        `<g class="il-in" style="animation-delay:.2s"><rect x="154" y="30" width="118" height="30" rx="12" fill="#fff" stroke="#cbd5e1"/>${T(213, 50, '¿Dónde estás?', '#334155', 10.5, 600)}</g>` +
+        `<g class="il-in" style="animation-delay:1s"><rect x="168" y="70" width="118" height="30" rx="12" fill="#2563eb"/>${T(227, 90, 'Llego en 5 min', '#fff', 10.5, 600)}</g>` +
+        T(220, 128, '🔒 se cierra al entregar', '#92400e', 10) + T(92, 22, 'campana + chat', '#92400e', 12),
+        '#fffbeb'),
+
+      realtime: wrap(
+        flecha('M150 80 L58 44', '#ea580c') + flecha('M150 80 L58 118', '#ea580c') + flecha('M150 80 L244 44', '#7c3aed') + flecha('M150 80 L244 118', '#64748b') +
+        `<circle class="il-ring" cx="150" cy="80" r="30" fill="none" stroke="#ea580c" stroke-width="2"/>` +
+        `<circle cx="150" cy="80" r="26" fill="#ea580c"/><path d="M154 62 l-14 22 h10 l-4 16 l14 -22 h-10 z" fill="#fff"/>` +
+        nav(14, 26, 74, 36, 'cliente') + nav(14, 100, 74, 36, 'repartidor') +
+        `<rect x="216" y="26" width="74" height="36" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>` + T(253, 42, 'despacho', '#6d28d9', 10) + M(253, 55, 'TCP :1234', '#7c3aed', 8.5, 'middle') +
+        `<rect x="216" y="100" width="74" height="36" rx="8" fill="#fff" stroke="#64748b" stroke-width="2"/>` + T(253, 116, 'servicios', '#334155', 10) + M(253, 129, 'HTTP', '#64748b', 8.5, 'middle') +
+        T(150, 128, 'Socket.IO :4321', '#9a3412', 11) + T(150, 152, 'todo llega al instante, sin recargar', '#9a3412', 10, 600),
+        '#fff7ed'),
+
+      frontend: wrap(
+        nav(20, 14, 260, 132, 'localhost:5173') +
+        `<rect x="32" y="42" width="72" height="92" rx="8" fill="#eff6ff"/><rect x="114" y="42" width="72" height="92" rx="8" fill="#f0fdf4"/><rect x="196" y="42" width="72" height="92" rx="8" fill="#fdf4ff"/>` +
+        `<path d="M52 70 h30 l-4 16 h-22 z M56 70 l-4 -8" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round"/><circle cx="60" cy="92" r="3" fill="#2563eb"/><circle cx="76" cy="92" r="3" fill="#2563eb"/>` +
+        moto(150, 76, '#059669') +
+        `<g fill="#a21caf"><rect x="214" y="80" width="8" height="12" rx="2"/><rect x="226" y="70" width="8" height="22" rx="2"/><rect x="238" y="62" width="8" height="30" rx="2"/></g>` +
+        T(68, 120, 'Cliente', '#1d4ed8', 10.5) + T(150, 120, 'Repartidor', '#047857', 10.5) + T(232, 120, 'Admin', '#a21caf', 10.5) +
+        `<path class="il-ride" d="M128 96 l0 16 l4 -4 l3 7 l3 -1 l-3 -7 l6 0 z" fill="#0f172a"/>`,
+        '#ecfeff'),
+
+      dev: wrap(
+        `<rect x="18" y="16" width="264" height="128" rx="12" fill="#0f172a"/>` +
+        `<circle cx="34" cy="30" r="4" fill="#f87171"/><circle cx="46" cy="30" r="4" fill="#fbbf24"/><circle cx="58" cy="30" r="4" fill="#4ade80"/>` +
+        `<g class="il-in">${M(32, 58, '$ docker compose up --build -d', '#e2e8f0', 10)}</g>` +
+        `<g class="il-in" style="animation-delay:.7s">${M(32, 80, '✔ Network  creada', '#4ade80', 10)}</g>` +
+        `<g class="il-in" style="animation-delay:1.3s">${M(32, 98, '✔ Volume   pgdata', '#4ade80', 10)}</g>` +
+        `<g class="il-in" style="animation-delay:1.9s">${M(32, 116, '✔ 8 contenedores arriba', '#4ade80', 10)}</g>` +
+        `<rect class="il-blink" x="32" y="124" width="8" height="12" fill="#e2e8f0"/>`,
+        '#eef2ff'),
+
+      yml: wrap(
+        `<path d="M24 12 H130 L152 34 V150 H24 Z" fill="#fff" stroke="#2563eb" stroke-width="2"/><path d="M130 12 V34 H152" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>` +
+        `<rect class="il-scan" x="30" y="44" width="116" height="14" rx="3" fill="#bfdbfe"/>` +
+        M(34, 40, 'services:', '#1d4ed8', 9) +
+        ['postgres:', 'auth-service:', 'order-service:', 'websocket:', 'frontend:', '… (8)'].map((t, i) => M(44, 55 + i * 16, t, '#334155', 9)).join('') +
+        [['image / build', 36], ['ports', 66], ['environment', 96], ['depends_on', 126]].map(([t, y]) =>
+          `<rect x="166" y="${y - 12}" width="118" height="20" rx="10" fill="#2563eb"/>` + T(225, y + 2, t, '#fff', 10)).join(''),
+        '#eff6ff'),
+
+      red: wrap(
+        `<rect x="14" y="14" width="272" height="132" rx="14" fill="#fff" stroke="#6366f1" stroke-width="2" stroke-dasharray="7 5"/>` +
+        T(150, 32, 'red interna: jd-delivery_default', '#4338ca', 11) +
+        flecha('M70 84 L150 104', '#6366f1') + flecha('M230 84 L150 104', '#6366f1') + flecha('M70 84 H230', '#6366f1') +
+        cubo(70, 70, '#059669', 'order-service') + cubo(230, 70, '#ea580c', 'socket-service') + cubo(150, 104, '#7c3aed', '') +
+        T(150, 140, 'postgres', '#6d28d9', 9.5) +
+        `<rect x="178" y="112" width="100" height="22" rx="11" fill="#eef2ff"/>` + M(228, 127, 'por nombre ✔', '#4338ca', 9, 'middle'),
+        '#eef2ff'),
+
+      tablas: wrap(
+        cubo(46, 40, '#059669', 'auth') + cubo(112, 40, '#059669', 'order') + cubo(188, 40, '#059669', 'delivery') + cubo(254, 40, '#059669', 'notif') +
+        flecha('M46 82 L150 108', '#7c3aed') + flecha('M112 82 L150 108', '#7c3aed') + flecha('M188 82 L150 108', '#7c3aed') + flecha('M254 82 L150 108', '#7c3aed') +
+        `<ellipse cx="150" cy="112" rx="26" ry="7" fill="#fff" stroke="#7c3aed" stroke-width="2"/><path d="M124 112 v24 a26 7 0 0 0 52 0 v-24" fill="#fff" stroke="#7c3aed" stroke-width="2"/>` +
+        T(150, 132, 'postgres', '#6d28d9', 9.5) + M(150, 154, 'prisma db push → crea tablas', '#6d28d9', 9, 'middle'),
+        '#f5f3ff'),
+
+      volumen: wrap(
+        `<g class="il-fade"><rect x="22" y="40" width="96" height="76" rx="12" fill="#fff" stroke="#7c3aed" stroke-width="2" stroke-dasharray="5 4"/>${cubo(70, 70, '#7c3aed', '')}${T(70, 106, 'contenedor', '#6d28d9', 10)}</g>` +
+        flecha('M124 78 H170', '#7c3aed') +
+        `<rect x="176" y="40" width="104" height="76" rx="12" fill="#7c3aed"/><circle cx="228" cy="70" r="16" fill="none" stroke="#fff" stroke-width="3"/><circle cx="228" cy="70" r="4" fill="#fff"/>` +
+        T(228, 106, 'pgdata', '#fff', 12, 800) + T(150, 22, 'se borra el contenedor…', '#6d28d9', 11) + T(150, 142, '…pero los datos quedan', '#6d28d9', 11),
+        '#f5f3ff'),
+
+      logs: wrap(
+        `<path d="M18 34 h40 l10 10 h76 v96 h-126 z" fill="#fde68a" stroke="#d97706" stroke-width="2"/>` + T(80, 64, './logs', '#92400e', 13, 800) +
+        ['auth', 'order', 'delivery', 'notif', 'socket', 'websocket'].map((t, i) => `<rect x="${28 + (i % 2) * 58}" y="${74 + Math.floor(i / 2) * 20}" width="52" height="15" rx="4" fill="#fff"/>` + T(54 + (i % 2) * 58, 85 + Math.floor(i / 2) * 20, t, '#92400e', 8.5)).join('') +
+        `<rect x="160" y="22" width="124" height="118" rx="10" fill="#0f172a"/>` +
+        [['[INFO]', '#60a5fa', 0], ['[HTTP]', '#a78bfa', .6], ['[WARN]', '#fbbf24', 1.2], ['[ERROR]', '#f87171', 1.8], ['[INFO]', '#60a5fa', 2.4]].map(([t, c, d], i) =>
+          `<g class="il-in" style="animation-delay:${d}s">${M(170, 44 + i * 20, t, c, 9.5)}<rect x="${220}" y="${36 + i * 20}" width="${40 + (i % 3) * 8}" height="6" rx="3" fill="#334155"/></g>`).join(''),
+        '#fffbeb'),
+
+      listo: wrap(
+        nav(40, 18, 220, 124, 'http://localhost:5173', '#16a34a') +
+        `<g class="il-pop"><circle cx="150" cy="84" r="28" fill="#16a34a"/><path d="M136 84 l10 10 l18 -20" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/></g>` +
+        T(150, 132, '8 / 8 contenedores Up', '#166534', 11),
+        '#f0fdf4'),
+
+      mapa: wrap(
+        `<g stroke="#bae6fd" stroke-width="6" stroke-linecap="round"><path d="M10 50 H290"/><path d="M10 112 H290"/><path d="M80 8 V152"/><path d="M200 8 V152"/></g>` +
+        `<path class="il-draw" pathLength="1" d="M50 128 H80 V50 H200 V30 H250" fill="none" stroke="#0284c7" stroke-width="4" stroke-linecap="round"/>` +
+        `<circle cx="50" cy="128" r="8" fill="#16a34a"/>${T(50, 132, 'A', '#fff', 9)}` +
+        `<path d="M250 40 c-10 -12 -12 -16 -12 -20 a12 12 0 0 1 24 0 c0 4 -2 8 -12 20z" fill="#dc2626"/>${T(250, 24, 'B', '#fff', 9)}` +
+        `<rect x="96" y="124" width="190" height="24" rx="12" fill="#fff"/>` + T(191, 140, 'mapa · dirección · ruta', '#0369a1', 11),
+        '#f0f9ff'),
+
+      google: wrap(
+        `<circle cx="52" cy="80" r="30" fill="#fff" stroke="#e2e8f0" stroke-width="2"/>` +
+        `<text x="52" y="92" text-anchor="middle" style="font:800 34px ${F}"><tspan style="fill:#4285f4">G</tspan></text>` +
+        flecha('M90 80 H124', '#e11d48') + `<rect x="128" y="62" width="60" height="36" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>` + T(158, 78, 'código', '#9f1239', 10) + M(158, 91, '1 uso', '#e11d48', 8, 'middle') +
+        flecha('M192 80 H222', '#e11d48') + `<g class="il-pop"><circle cx="252" cy="70" r="14" fill="#fecdd3" stroke="#e11d48" stroke-width="2"/><path d="M230 108 q0 -20 22 -20 q22 0 22 20 z" fill="#fecdd3" stroke="#e11d48" stroke-width="2"/></g>` +
+        T(150, 30, 'eliges tu cuenta de Google', '#9f1239', 12) + T(150, 140, 'nuevo: elige cliente o repartidor', '#9f1239', 10),
+        '#fff1f2'),
+
+      pc: wrap(
+        `<rect x="60" y="22" width="180" height="104" rx="8" fill="#0f172a"/><rect x="68" y="30" width="164" height="88" rx="4" fill="#fff"/>` +
+        `<path d="M40 126 H260 L248 140 H52 Z" fill="#475569"/>` +
+        [[':5173', '#0891b2'], [':3003', '#059669'], [':3004', '#059669'], [':4321', '#ea580c'], [':5434', '#7c3aed']].map(([t, c], i) =>
+          `<g class="il-in" style="animation-delay:${i * .4}s"><rect x="${80 + (i % 3) * 50}" y="${44 + Math.floor(i / 3) * 32}" width="44" height="22" rx="11" fill="${c}"/>${M(102 + (i % 3) * 50, 59 + Math.floor(i / 3) * 32, t, '#fff', 9, 'middle')}</g>`).join('') +
+        T(150, 156, 'entra solo por los puertos publicados', '#334155', 10),
+        '#f1f5f9'),
+    }
+  })()
+
+{
+  const NS = 'http://www.w3.org/2000/svg'
+  const $ = (s) => document.querySelector(s)
+  const el = (tag, attrs, parent, txt) => {
+    const n = document.createElementNS(NS, tag)
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v)
+    if (txt != null) n.textContent = txt
+    parent.appendChild(n)
+    return n
+  }
+
+  // Los 8 contenedores: [nombre, puerto, tipo, orden de arranque]
+  const TIPO = {
+    db: { fill: 'var(--db-f)', stroke: 'var(--db)', tag: 'BASE DE DATOS' },
+    be: { fill: 'var(--be-f)', stroke: 'var(--be)', tag: 'MICROSERVICIO' },
+    mb: { fill: 'var(--mb-f)', stroke: 'var(--mb)', tag: 'MICROSERVICIO' },
+    fe: { fill: 'var(--fe-f)', stroke: 'var(--fe)', tag: 'FRONTEND' },
+  }
+  const CT = [
+    ['postgres', ':5432', 'db', 1], ['socket-service', ':1234', 'mb', 2], ['auth-service', ':3003', 'be', 3], ['order-service', ':3001', 'be', 3],
+    ['delivery-service', ':3002', 'be', 3], ['notification-service', ':3004', 'be', 3], ['websocket-service', ':4321', 'mb', 4], ['frontend', ':5173', 'fe', 5],
+  ]
+  const ORD_COLOR = ['#7c3aed', '#ea580c', '#059669', '#ea580c', '#0891b2']
+
+  const gC = $('#cts'), gR = $('#rows')
+  const icono = (g, t, x, y, color) => {
+    if (t === 'db') {
+      el('ellipse', { cx: x, cy: y - 7, rx: 12, ry: 5, fill: '#fff', stroke: color, 'stroke-width': 2 }, g)
+      el('path', { d: `M${x - 12} ${y - 7} V${y + 9} a12 5 0 0 0 24 0 V${y - 7}`, fill: '#fff', stroke: color, 'stroke-width': 2 }, g)
+    } else if (t === 'fe') {
+      el('rect', { x: x - 14, y: y - 12, width: 28, height: 19, rx: 3, fill: '#fff', stroke: color, 'stroke-width': 2 }, g)
+      el('path', { d: `M${x - 6} ${y + 12} H${x + 6} M${x} ${y + 7} V${y + 12}`, stroke: color, 'stroke-width': 2 }, g)
+    } else {
+      // contenedor (cubo)
+      el('path', { d: `M${x} ${y - 13} L${x + 13} ${y - 6} V${y + 8} L${x} ${y + 15} L${x - 13} ${y + 8} V${y - 6} Z`, fill: '#fff', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round' }, g)
+      el('path', { d: `M${x - 13} ${y - 6} L${x} ${y + 1} L${x + 13} ${y - 6} M${x} ${y + 1} V${y + 15}`, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round' }, g)
+    }
+  }
+
+  CT.forEach(([nm, pt, t, ord], i) => {
+    const col = i % 4, fila = Math.floor(i / 4)
+    const x = 370 + col * 120, y = 274 + fila * 150
+    const T = TIPO[t]
+    const g = el('g', { class: 'ct', 'data-o': ord, 'data-k': nm }, gC)
+    el('rect', { class: 'pulse', x, y, width: 108, height: 134, rx: 12, stroke: T.stroke }, g)
+    el('rect', { class: 'box', x, y, width: 108, height: 134, rx: 12, fill: T.fill, stroke: T.stroke }, g)
+    icono(g, t, x + 54, y + 36, T.stroke)
+    el('text', { class: 'tag', x: x + 54, y: y + 70, 'text-anchor': 'middle', style: `fill:${T.stroke}` }, g, T.tag)
+    const partes = nm.split('-')
+    el('text', { class: 'nm', x: x + 54, y: y + 90, 'text-anchor': 'middle' }, g, partes[0])
+    if (partes[1]) el('text', { class: 'nm', x: x + 54, y: y + 106, 'text-anchor': 'middle', style: 'font-weight:500;font-size:12px;fill:var(--muted)' }, g, '-' + partes[1])
+    el('text', { class: 'pt t-mono', x: x + 54, y: y + 124, 'text-anchor': 'middle', style: `fill:${T.stroke}` }, g, pt)
+    const o = el('g', { class: 'ord', transform: `translate(${x + 100} ${y + 6})` }, g)
+    el('circle', { r: 13, fill: ORD_COLOR[ord - 1] }, o)
+    el('text', { y: 4.5, 'text-anchor': 'middle' }, o, ord)
+
+    const r = el('g', { class: 'row', 'data-o': ord }, gR)
+    const ry = 328 + i * 30
+    el('circle', { cx: 926, cy: ry - 4, r: 5 }, r)
+    el('text', { x: 940, y: ry, style: 'font-size:13px;font-weight:600' }, r, nm)
+    el('text', { class: 'st t-mono', x: 1094, y: ry }, r, 'Up')
+    el('text', { class: 't-mono muted', x: 1120, y: ry, style: 'font-size:12px' }, r, pt)
+  })
+
+  // Información de cada cosa que se puede tocar
+  const COLOR = {
+    db: ['#f5f3ff', '#6d28d9', '#ddd6fe'], be: ['#ecfdf5', '#047857', '#a7f3d0'],
+    mb: ['#fff7ed', '#c2410c', '#fed7aa'], fe: ['#ecfeff', '#0e7490', '#a5f3fc'], az: ['#eff6ff', '#1d4ed8', '#bfdbfe'], ok: ['#f0fdf4', '#15803d', '#bbf7d0'],
+  }
+  const INFO = {
+    postgres: { c: 'db', i: 'db', k: 'BASE DE DATOS · ARRANCA 1º', t: 'postgres', s: 'postgres:16 · :5432 (en tu PC :5434)',
+      kw: ['PostgreSQL 16', '4 bases', 'volumen pgdata', 'healthcheck', '5434 → 5432'],
+      d: 'Un solo servidor PostgreSQL que guarda 4 bases separadas, una por microservicio. Los datos se guardan en el volumen pgdata, así que no se pierden al apagar.',
+      h: 'Lo usan auth, order, delivery y notification.' },
+    'socket-service': { c: 'mb', i: 'despacho', k: 'MICROSERVICIO · ARRANCA 2º', t: 'socket-service', s: ':1234 · TCP',
+      kw: ['despacho', 'TCP puro', '3 más cercanos', 'asignación atómica', 'sin base de datos'],
+      d: 'Recibe cada pedido nuevo, busca los 3 repartidores más cercanos y les ofrece el pedido. Se lo queda el primero que acepta, y nadie más puede tomarlo.',
+      h: 'Habla por TCP con order-service y websocket-service.' },
+    'auth-service': { c: 'be', i: 'auth', k: 'MICROSERVICIO · ARRANCA 3º', t: 'auth-service', s: ':3003 · HTTP',
+      kw: ['login', 'JWT 2 h', 'bcrypt', 'Google OAuth', 'roles'],
+      d: 'Registra a los usuarios e inicia sesión. Guarda la contraseña solo cifrada con bcrypt y entrega un pase JWT que dice quién eres y tu rol: cliente, repartidor o administrador.',
+      h: 'Usa la base delivery_auth_db. El frontend le pide el login.' },
+    'order-service': { c: 'be', i: 'pedido', k: 'MICROSERVICIO · ARRANCA 3º', t: 'order-service', s: ':3001 · HTTP',
+      kw: ['pedidos', 'catálogo', 'valida el total', 'NEW_ORDER por TCP'],
+      d: 'Guarda los pedidos y el catálogo de productos. Vuelve a calcular el total en el servidor y avisa al despacho de que hay un pedido nuevo.',
+      h: 'Usa la base delivery_order_db y avisa a socket-service.' },
+    'delivery-service': { c: 'be', i: 'entrega', k: 'MICROSERVICIO · ARRANCA 3º', t: 'delivery-service', s: ':3002 · HTTP',
+      kw: ['entregas', 'repartidor asignado', 'historial de estados', 'mis entregas'],
+      d: 'Anota qué repartidor lleva cada pedido y guarda cada cambio de estado: asignado, en camino y entregado.',
+      h: 'Usa la base delivery_delivery_db. Lo llama websocket-service.' },
+    'notification-service': { c: 'be', i: 'notif', k: 'MICROSERVICIO · ARRANCA 3º', t: 'notification-service', s: ':3004 · HTTP',
+      kw: ['campana', 'chat', 'leído / no leído', 'solo sus avisos'],
+      d: 'Guarda los avisos de la campana y los mensajes del chat entre cliente y repartidor. Cada usuario ve solo los suyos.',
+      h: 'Usa la base delivery_notification_db. websocket-service le manda los avisos.' },
+    'websocket-service': { c: 'mb', i: 'realtime', k: 'MICROSERVICIO · ARRANCA 4º', t: 'websocket-service', s: ':4321 · Socket.IO',
+      kw: ['tiempo real', 'Socket.IO', 'TCP permanente', 'ubicación en vivo', 'monitoreo'],
+      d: 'Es el centro del tiempo real. Manda al navegador las ofertas, los cambios de estado, la ubicación del repartidor y los avisos, sin recargar la página.',
+      h: 'Conecta con socket-service por TCP y con los demás servicios por HTTP.' },
+    frontend: { c: 'fe', i: 'frontend', k: 'FRONTEND · ARRANCA 5º', t: 'frontend', s: ':5173 · Vite',
+      kw: ['React 19', 'Vite', '3 vistas por rol', 'proxy /api'],
+      d: 'Es la página web que ves. Cambia según tu rol: cliente, repartidor o administrador.',
+      h: 'Llama a los servicios por HTTP y a websocket-service por Socket.IO.' },
+    dev: { c: 'az', i: 'dev', k: 'PASO 1 · TÚ', t: 'Un solo comando', s: '$ docker compose up --build -d',
+      kw: ['up: levanta', '--build: construye', '-d: en segundo plano', 'sin 8 terminales'],
+      d: 'Con este único comando Docker Compose construye las imágenes y levanta los 8 contenedores. No hace falta instalar PostgreSQL ni Node en tu PC.', h: '' },
+    yml: { c: 'az', i: 'yml', k: 'PASO 2 · EL PLANO', t: 'docker-compose.yml', s: 'un archivo · 8 servicios',
+      kw: ['services', 'image / build', 'ports', 'environment', 'depends_on', 'volumes'],
+      d: 'Es el plano de todo el sistema. Para cada servicio dice qué imagen usa, qué puerto abre, qué variables recibe y a quién debe esperar.', h: '' },
+    red: { c: 'az', i: 'red', k: 'RED INTERNA', t: 'jd-delivery_default', s: 'red privada de Docker',
+      kw: ['DNS por nombre', 'postgres:5432', 'order-service:3001', 'aislada'],
+      d: 'Los 8 contenedores están en la misma red privada. Se llaman por su nombre de servicio, por ejemplo postgres u order-service, y no por IP.', h: '' },
+    volumen: { c: 'db', i: 'volumen', k: 'ALMACENAMIENTO', t: 'Volumen pgdata', s: 'pgdata:/var/lib/postgresql/data',
+      kw: ['persistente', 'sobrevive a down', 'down -v sí lo borra'],
+      d: 'Es el disco de la base de datos, fuera del contenedor. Si borras o recreas postgres, los usuarios y los pedidos siguen ahí.', h: '' },
+    logs: { c: 'mb', i: 'logs', k: 'ALMACENAMIENTO', t: 'Carpeta ./logs', s: './logs/<servicio>:/logs',
+      kw: ['bind mount', 'winston', 'un archivo por servicio', 'lo ves en tu PC'],
+      d: 'Cada servicio escribe su registro dentro del contenedor, en /logs, y aparece al instante en la carpeta logs del proyecto en tu PC.', h: '' },
+    ps: { c: 'ok', i: 'listo', k: 'COMPROBAR', t: 'docker compose ps', s: '8 contenedores · Up',
+      kw: ['8 / 8 Up', 'restart: unless-stopped', 'logs -f', 'down'],
+      d: 'Lista los contenedores y su estado. Si alguno se cae, Docker lo vuelve a levantar solo gracias a restart: unless-stopped.', h: '' },
+    listo: { c: 'ok', i: 'listo', k: 'PASO 4 · RESULTADO', t: 'App lista', s: 'http://localhost:5173',
+      kw: ['abre el navegador', 'cliente', 'repartidor', 'admin'],
+      d: 'Con los 8 contenedores en marcha, abres localhost:5173 y entras como cliente, repartidor o administrador.', h: '' },
+  }
+
+  // Pasos de la animación
+  const PASOS = [
+    { s: 1, i: 'dev', t: 'El desarrollador ejecuta un solo comando', kw: ['1 comando', 'up', '--build', '-d'], d: 'docker compose up --build -d. No hace falta abrir 8 terminales ni instalar PostgreSQL: Docker Compose se encarga del resto.' },
+    { s: 2, i: 'yml', t: 'Compose lee docker-compose.yml', kw: ['8 services', 'ports', 'environment', 'depends_on'], d: 'Ahí están los 8 servicios: la imagen de cada uno, sus puertos, sus variables, sus volúmenes y a quién debe esperar.' },
+    { s: 3, o: 0, i: 'red', t: 'Construye y prepara el terreno', kw: ['6 imágenes backend', '1 imagen frontend', 'red interna', 'volumen pgdata'], d: 'Construye las imágenes: 6 desde backend/Dockerfile y 1 desde frontend/Dockerfile; postgres usa la imagen oficial. Después crea la red interna y el volumen pgdata.' },
+    { s: 3, o: 1, i: 'db', c: 'db', t: '① Arranca postgres primero', kw: ['healthcheck', 'pg_isready', 'service_healthy'], d: 'Los servicios que usan base de datos esperan a que postgres diga “ya acepto conexiones”.' },
+    { s: 3, o: 2, i: 'despacho', c: 'mb', t: '② socket-service no espera a nadie', kw: ['sin base', 'en memoria', 'arranca ya'], d: 'El despacho por TCP trabaja en memoria, sin base de datos, así que arranca de inmediato.' },
+    { s: 3, o: 3, i: 'tablas', c: 'be', t: '③ auth, order, delivery y notification', kw: ['prisma db push', '4 bases', 'postgres:5432'], d: 'Con postgres listo arrancan los 4 servicios con base. Cada uno crea sus tablas y se conecta a postgres por la red interna.' },
+    { s: 3, o: 4, i: 'realtime', c: 'mb', t: '④ websocket-service', kw: ['depends_on', 'socket', 'order', 'delivery'], d: 'Espera a socket, order y delivery, porque se conecta con ellos apenas arranca.' },
+    { s: 3, o: 5, i: 'frontend', c: 'fe', t: '⑤ frontend al final', kw: ['Vite', 'React', '8 contenedores'], d: 'Con todo el backend arriba, Vite sirve la app React.' },
+    { s: 4, o: 5, i: 'listo', c: 'ok', t: 'La aplicación está lista', kw: ['localhost:5173', '8 Up', 'se reinicia sola'], d: 'Abre http://localhost:5173. Si un contenedor se cae, Docker lo vuelve a levantar solo.' },
+  ]
+  const TODO = { c: 'az', i: 'red', k: 'LOS 8 JUNTOS', t: 'Orden de arranque', s: 'docker compose up',
+    kw: ['① postgres', '② socket', '③ auth · order · delivery · notification', '④ websocket', '⑤ frontend'],
+    d: 'Toca cualquier contenedor del dibujo para ver qué hace, sus palabras clave y con quién habla.', h: '' }
+
+  const DUR = 3800
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+  let paso = 0, timer = null, todo = false, sel = null
+  const pin = $('#pin')
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+
+  function panel(x) {
+    const [bg, ink, line] = COLOR[x.c || 'az']
+    const p = pin.parentElement
+    p.style.setProperty('--kw-bg', bg); p.style.setProperty('--kw-ink', ink); p.style.setProperty('--kw-line', line)
+    pin.innerHTML = `<div class="fade">${ILUS[x.i] || ''}<p class="pk">${esc(x.k)}</p><h2>${esc(x.t)}</h2>` +
+      `<p class="ps">${esc(x.s || '')}</p><ul class="kw">${x.kw.map((k) => `<li>${esc(k)}</li>`).join('')}</ul>` +
+      `<p class="pd">${esc(x.d)}</p><p class="ph">${x.h ? '🔗 ' + esc(x.h) : ''}</p></div>`
+  }
+
+  function pintar() {
+    const p = PASOS[paso]
+    const ver = todo || sel
+    for (const g of document.querySelectorAll('.step')) g.classList.toggle('on', ver || Number(g.dataset.s) === p.s)
+    const hasta = ver ? 5 : (p.s > 3 ? 5 : p.s === 3 ? p.o : -1)
+    for (const g of document.querySelectorAll('.ct, .row')) g.classList.toggle('up', Number(g.dataset.o) <= hasta)
+    for (const g of document.querySelectorAll('.sel')) g.classList.toggle('sel', g.dataset.k === sel || g.dataset.i === sel)
+    $('#all').setAttribute('aria-pressed', todo)
+    if (sel) panel(INFO[sel])
+    else if (todo) panel(TODO)
+    else panel({ ...p, k: `PASO ${paso + 1} DE ${PASOS.length}`, s: '', h: '' })
+  }
+  function elegir(k) {
+    setPlay(false); todo = false; sel = k
+    for (const g of document.querySelectorAll('.ct, [data-i]')) g.classList.toggle('sel', g.dataset.k === k || g.dataset.i === k)
+    pintar()
+    if (matchMedia('(max-width:1100px)').matches) pin.parentElement.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' })
+  }
+  function soltar() { sel = null; for (const g of document.querySelectorAll('.sel')) g.classList.remove('sel') }
+
+  for (const g of document.querySelectorAll('.ct, [data-i]')) {
+    const k = g.dataset.k || g.dataset.i
+    g.setAttribute('tabindex', '0'); g.setAttribute('role', 'button')
+    g.setAttribute('aria-label', `Ver qué hace ${INFO[k].t}`)
+    g.addEventListener('click', (e) => { e.stopPropagation(); elegir(k) })
+    g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); elegir(k) } })
+  }
+
+  function setPlay(on) {
+    clearInterval(timer); timer = null
+    $('#play').setAttribute('aria-pressed', on)
+    $('#play').textContent = on ? '⏸ Pausar' : '▶ Reproducir'
+    if (on) timer = setInterval(() => { paso = (paso + 1) % PASOS.length; pintar() }, DUR)
+  }
+  $('#play').addEventListener('click', () => { todo = false; soltar(); setPlay(!timer); pintar() })
+  $('#next').addEventListener('click', () => { todo = false; soltar(); setPlay(false); paso = (paso + 1) % PASOS.length; pintar() })
+  $('#prev').addEventListener('click', () => { todo = false; soltar(); setPlay(false); paso = (paso + PASOS.length - 1) % PASOS.length; pintar() })
+  $('#all').addEventListener('click', () => { setPlay(false); soltar(); todo = !todo; pintar() })
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest('button, [role=button]')) return
+    if (e.key === 'ArrowRight') $('#next').click()
+    else if (e.key === 'ArrowLeft') $('#prev').click()
+    else if (e.key === ' ') { e.preventDefault(); $('#play').click() }
+  })
+
+  const ver0 = decodeURIComponent(location.hash.replace(/^#ver=/, ''))
+  if (INFO[ver0]) elegir(ver0)
+  else { pintar(); setPlay(!reduce) }
+}
+</script>
+</body>
+</html>
