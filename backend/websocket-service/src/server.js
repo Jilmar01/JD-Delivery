@@ -110,7 +110,7 @@ const httpServer = http.createServer(app);
 
 const locationService = createLocationService();
 
-const { io, notificationService } = createWebSocketServer({
+const { io, notificationService, inboxService } = createWebSocketServer({
   httpServer,
   tcpClient,
   locationService,
@@ -119,6 +119,7 @@ const { io, notificationService } = createWebSocketServer({
 
 const orderHandler = createOrderHandler({
   notificationService,
+  inboxService,
   tcpClient,
   env
 });

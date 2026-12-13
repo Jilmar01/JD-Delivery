@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import CampanaNotificaciones from './CampanaNotificaciones'
 
 const NAVEGACION = {
   CLIENTE: [
@@ -109,15 +110,7 @@ function EncabezadoApp({ usuario, seccionActiva, onNavegar, disponibilidad, alCe
               </span>
             )}
 
-            <button
-              type="button"
-              aria-label="Notificaciones"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-5 w-5" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
-              </svg>
-            </button>
+            <CampanaNotificaciones />
 
             <div className="relative border-l border-slate-200 pl-3" ref={perfilRef}>
               <button

@@ -7,6 +7,9 @@ import PanelRepartidor from './components/PanelRepartidor'
 import PanelAdministrativo from './pages/PanelAdministrativo'
 import PanelMonitoreo from './pages/PanelMonitoreo'
 import PanelUsuarios from './pages/PanelUsuarios'
+import NotificacionesProvider from './context/NotificacionesProvider'
+import ChatPedido from './components/ChatPedido'
+import AvisoNotificacion from './components/AvisoNotificacion'
 
 // Todas las rutas autenticadas usan la interfaz clara.
 const CLARO = ['CLIENTE', 'REPARTIDOR', 'ADMIN']
@@ -204,6 +207,7 @@ function App() {
   }
 
   return (
+    <NotificacionesProvider key={usuario.token} usuario={usuario}>
     <div
       className={`min-h-screen ${
         CLARO.includes(usuario.rol)
@@ -250,7 +254,12 @@ function App() {
       >
         © {new Date().getFullYear()} J&D Delivery · Sistema distribuido de gestión de pedidos y entregas
       </footer>
+
+      {/* Campana y chat del pedido (cliente y repartidor) */}
+      <AvisoNotificacion />
+      <ChatPedido usuario={usuario} />
     </div>
+    </NotificacionesProvider>
   )
 }
 

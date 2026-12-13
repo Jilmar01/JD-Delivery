@@ -19,7 +19,8 @@ export const createDriverHandler = ({
   tcpClient,
   locationService,
   socketStore,
-  notificationService
+  notificationService,
+  inboxService
 }) => {
   const { avanzarEstadoPedido } = createOrderStatusService(env);
   const { getCustomerId } = createOrderCustomerService(env);
@@ -158,6 +159,23 @@ export const createDriverHandler = ({
         String(userId),
         statusEvent
       );
+
+      // Campana del cliente; al entregar, el chat queda en solo lectura.
+      const customerId = orderResult.data.customerId;
+      if (updatedDelivery.status === 'IN_TRANSIT') {
+        inboxService.notify(customerId, {
+          type: 'DELIVERY_UPDATED',
+          orderId: delivery.orderId,
+          message: `Tu pedido #${delivery.orderId} va en camino.`
+        });
+      } else if (updatedDelivery.status === 'DELIVERED') {
+        inboxService.notify(customerId, {
+          type: 'DELIVERY_COMPLETED',
+          orderId: delivery.orderId,
+          message: `Tu pedido #${delivery.orderId} fue entregado. ¡Buen provecho!`
+        });
+        inboxService.closeChat({ orderId: delivery.orderId, customerId, driverId: userId });
+      }
 
       notificationService.notifyAdminOrderUpdated({
         ...orderResult.data,

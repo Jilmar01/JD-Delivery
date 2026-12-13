@@ -1,19 +1,10 @@
-// Logger central (Lab 4): winston + rotación diaria.
-//
-//  - Consola y archivos con el formato:  2026-12-05T20:44:16.852Z [INFO]: mensaje
-//  - logs/<servicio>/application-YYYY-MM-DD.log  (rotación diaria, gz, 20 MB, 10 días)
-//  - logs/<servicio>/error.log                   (solo errores, incluye excepciones no controladas)
-//
-// Los logs se guardan en JD-Delivery/logs/<servicio>/ y el panel de Monitoreo del
-// administrador los muestra (websocket-service los lee). Se puede cambiar el directorio
-// con LOG_DIR y el nivel con LOG_LEVEL.
-//
-// API compatible con console: logger.info("mensaje", objetoOError, ...).
-
+// Implementar un fs para manejar archivos de log
 import fs from 'node:fs';
+// Implementar un path para manejar rutas de archivos
 import path from 'node:path';
+// Implementar fileURLToPath para convertir URL de archivo a ruta de archivo
 import { fileURLToPath } from 'node:url';
-
+// Implementar winston para manejar logs
 import winston from 'winston';
 import 'winston-daily-rotate-file';
 

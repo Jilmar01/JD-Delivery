@@ -18,6 +18,7 @@ const readServiceResponse = async (response, defaultMessage) => {
 
 export const createOrderHandler = ({
   notificationService,
+  inboxService,
   tcpClient,
   env
 }) => {
@@ -103,6 +104,19 @@ export const createOrderHandler = ({
     notificationService.notifyAdminOrderUpdated(
       order || { id: orderId, status: 'CANCELLED' }
     );
+
+    // Campana de ambos y el chat queda en solo lectura.
+    inboxService.notify(order?.customerId, {
+      type: 'ORDER_CANCELLED',
+      orderId,
+      message: `Tu pedido #${orderId} fue cancelado.`
+    });
+    inboxService.notify(driverId, {
+      type: 'ORDER_CANCELLED',
+      orderId,
+      message: `El pedido #${orderId} fue cancelado. Ya no tienes que entregarlo.`
+    });
+    inboxService.closeChat({ orderId, customerId: order?.customerId, driverId });
   };
 
   const handleOrderCreated = async (payload) => {
@@ -317,6 +331,16 @@ export const createOrderHandler = ({
         ...(updatedOrder || {}),
         courierId: driverId
       });
+
+      // Campana del cliente y apertura del chat cliente-repartidor.
+      inboxService.openChat({ orderId, customerId: order.customerId, driverId });
+      inboxService.getUserName(driverId).then((nombre) =>
+        inboxService.notify(order.customerId, {
+          type: 'DELIVERY_ASSIGNED',
+          orderId,
+          message: `${nombre || 'Un repartidor'} aceptó tu pedido #${orderId}. Ya puedes escribirle por el chat.`
+        })
+      );
     } catch (error) {
       const failure = {
         dispatchId: payload.dispatchId,
@@ -366,6 +390,12 @@ export const createOrderHandler = ({
           payload.driverId,
           customerId ? { ...payload, customerId } : payload
         );
+        // Queda en la campana aunque la oferta expire.
+        inboxService.notify(payload.driverId, {
+          type: 'ORDER_CREATED',
+          orderId: Number(payload.orderId),
+          message: `Nuevo pedido #${payload.orderId} cerca de ti${payload.deliveryAddress ? `: ${payload.deliveryAddress}` : ''}.`
+        });
         break;
       }
 

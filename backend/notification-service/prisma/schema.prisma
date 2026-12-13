@@ -16,6 +16,7 @@ enum NotificationType {
   DELIVERY_ASSIGNED
   DELIVERY_UPDATED
   DELIVERY_COMPLETED
+  NEW_MESSAGE
 }
 
 model Notification {
@@ -27,5 +28,37 @@ model Notification {
   read      Boolean          @default(false)
   createdAt DateTime         @default(now())
 
+  @@index([userId, createdAt])
   @@map("notifications")
+}
+
+// Chat entre el cliente y el repartidor de un pedido.
+// Se abre cuando un repartidor acepta el pedido y se cierra (solo lectura) al entregarlo o cancelarlo.
+enum ConversationStatus {
+  OPEN
+  CLOSED
+}
+
+model Conversation {
+  orderId    Int                @id
+  customerId Int
+  driverId   Int
+  status     ConversationStatus @default(OPEN)
+  createdAt  DateTime           @default(now())
+  closedAt   DateTime?
+  messages   Message[]
+
+  @@map("conversations")
+}
+
+model Message {
+  id           Int          @id @default(autoincrement())
+  orderId      Int
+  senderId     Int
+  text         String       @db.VarChar(500)
+  createdAt    DateTime     @default(now())
+  conversation Conversation @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("messages")
 }

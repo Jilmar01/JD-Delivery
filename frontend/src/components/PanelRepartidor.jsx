@@ -9,6 +9,7 @@ import { obtenerEnvios, obtenerTarifas } from '../services/pedidosService'
 import { formatoMoneda } from '../utils/catalogo'
 import { useNombres } from '../hooks/useNombres'
 import { useEntregaEnRuta } from '../hooks/useEntregaEnRuta'
+import { useNotificaciones } from '../context/notificaciones'
 
 const ESTADO_DE_ENTREGA = { ASSIGNED: 'CONFIRMED', IN_TRANSIT: 'IN_TRANSIT', DELIVERED: 'DELIVERED' }
 const aMs = (fecha) => (fecha ? new Date(fecha).getTime() : undefined)
@@ -52,6 +53,7 @@ const RUTAS = {
 }
 
 function PanelRepartidor({ usuario, alCerrarSesion, onDisponibilidadChange }) {
+  const { activo: chatDisponible, abrirChat } = useNotificaciones()
   const [posicion, setPosicion] = useState(null)
   const [disponible, setDisponible] = useState(true)
   const [ofertas, setOfertas] = useState([])
@@ -663,6 +665,18 @@ return (
                       )}
                       {nombreCliente(entrega.pedidoId) && (
                         <p className="mt-1 text-sm font-medium text-slate-600">Entregar a: {nombreCliente(entrega.pedidoId)}</p>
+                      )}
+                      {chatDisponible && (
+                        <button
+                          type="button"
+                          onClick={() => abrirChat(entrega.pedidoId)}
+                          className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                        >
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M4 5h16v11H8l-4 4z" />
+                          </svg>
+                          {entrega.estado === 'DELIVERED' ? 'Ver chat con el cliente' : 'Chatear con el cliente'}
+                        </button>
                       )}
 
                       <ol className="mt-4 grid grid-cols-3 gap-2" aria-label="Etapas de la entrega">

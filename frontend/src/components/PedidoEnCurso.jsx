@@ -4,6 +4,7 @@ import TiempoEntrega from './TiempoEntrega'
 import MapaSeguimiento from './MapaSeguimiento'
 import { formatoMoneda } from '../utils/catalogo'
 import { ESTADOS_PROGRESO_PEDIDO, etiquetaEstado } from '../utils/estados'
+import { useNotificaciones } from '../context/notificaciones'
 
 const MENSAJES = {
   PENDING: 'Estamos buscando al repartidor más cercano para tu pedido.',
@@ -13,6 +14,8 @@ const MENSAJES = {
 }
 
 const ESTADOS_CANCELABLES = ['PENDING', 'CONFIRMED', 'PREPARING', 'IN_TRANSIT']
+// Con repartidor asignado ya se puede chatear con él
+const ESTADOS_CON_CHAT = ['CONFIRMED', 'PREPARING', 'IN_TRANSIT']
 
 /** El pedido que el cliente tiene en progreso, con sus productos, etapas y tiempo. */
 function PedidoEnCurso({
@@ -29,6 +32,7 @@ function PedidoEnCurso({
   const [cancelando, setCancelando] = useState(false)
   const [buscandoDeNuevo, setBuscandoDeNuevo] = useState(false)
   const [errorBusqueda, setErrorBusqueda] = useState('')
+  const { activo: chatDisponible, abrirChat } = useNotificaciones()
 
   const estadoVisible = pedido.estado || (asignacion ? 'CONFIRMED' : 'PENDING')
   const asignadoEn = pedido.asignadoEn ?? (
@@ -172,6 +176,19 @@ function PedidoEnCurso({
           </ol>
           <TiempoEntrega pedido={{ ...pedido, estado: estadoVisible, asignadoEn }} ahora={ahora} />
         </div>
+
+        {chatDisponible && ESTADOS_CON_CHAT.includes(estadoVisible) && (
+          <button
+            type="button"
+            onClick={() => abrirChat(pedido.id)}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 focus:outline-none focus:ring-4 focus:ring-blue-500/15 sm:w-auto"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 5h16v11H8l-4 4z" />
+            </svg>
+            Chatear con {nombreRepartidor || 'el repartidor'}
+          </button>
+        )}
 
         {cancelable && (
           <div className="flex flex-col gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between">

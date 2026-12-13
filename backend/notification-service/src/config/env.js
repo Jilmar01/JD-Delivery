@@ -9,5 +9,7 @@ const required = (name) => {
 export const env = {
   serviceName: process.env.SERVICE_NAME || 'notification-service',
   port: Number(process.env.PORT) || 3004,
-  databaseUrl: required('DATABASE_URL')
+  databaseUrl: required('DATABASE_URL'),
+  // El mismo secreto que firma los JWT en auth-service.
+  jwtSecret: required('JWT_SECRET')
 };

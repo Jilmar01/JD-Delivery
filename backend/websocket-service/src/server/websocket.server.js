@@ -10,6 +10,8 @@ import { createCustomerHandler } from '../handlers/customer.handler.js';
 import { createAdminHandler } from '../handlers/admin.handler.js';
 import { createConnectionService } from '../services/connection.service.js';
 import { createNotificationService } from '../services/notification.service.js';
+import { createInboxService } from '../services/inbox.service.js';
+import { createInboxHandler } from '../handlers/inbox.handler.js';
 
 // Crea y configura el servidor que permite la comunicación en tiempo real.
 export const createWebSocketServer = ({
@@ -39,13 +41,16 @@ export const createWebSocketServer = ({
 
   const connectionService = createConnectionService(io);
   const notificationService = createNotificationService(connectionService);
+  // Campana y chat: se guardan en notification-service y se empujan por Socket.IO.
+  const inboxService = createInboxService({ io, env });
 
   // Crea los manejadores que atienden las acciones de conductores y clientes.
   const driverHandler = createDriverHandler({
     tcpClient,
     locationService,
     socketStore,
-    notificationService
+    notificationService,
+    inboxService
   });
 
   const customerHandler = createCustomerHandler({
@@ -60,7 +65,8 @@ export const createWebSocketServer = ({
   const connectionHandler = createConnectionHandler({
     driverHandler,
     customerHandler,
-    adminHandler
+    adminHandler,
+    inboxHandler: createInboxHandler({ inboxService })
   });
 
   // Comprueba la identidad de cada conexión antes de aceptarla.
@@ -70,5 +76,5 @@ export const createWebSocketServer = ({
   io.on('connection', connectionHandler.handleConnection);
 
   // Devuelve el servidor listo para usarse.
-  return { io, notificationService };
+  return { io, notificationService, inboxService };
 };

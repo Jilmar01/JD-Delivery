@@ -3,6 +3,7 @@ import { logger, getLogSummary } from "./utils/logger.js";
 import express from "express";
 import cors from "cors";
 import defaultRoutes, { notFoundHandler } from "./routes/default.routes.js";
+import notificationRoutes from "./routes/notification.routes.js";
 import { env } from "./config/env.js";
 
 const app = express();
@@ -14,6 +15,8 @@ app.use(httpLogger);
 app.get('/logs/resumen', (req, res) => res.json(getLogSummary()));
 app.use(cors({ origin: true, credentials: true }));
 app.use(defaultRoutes);
+// Campana de notificaciones y chat cliente-repartidor
+app.use(notificationRoutes);
 
 // Ruta principal
 app.get("/", (req, res) => {
