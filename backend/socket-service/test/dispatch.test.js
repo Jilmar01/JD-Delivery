@@ -17,6 +17,7 @@ const { createAvailabilityService } = await import('../src/services/availability
 const { createDispatchService } = await import('../src/services/dispatch.service.js');
 const { createAssignmentService } = await import('../src/services/assignment.service.js');
 const { createOfferHandler } = await import('../src/handlers/offer.handler.js');
+const { createOrderHandler } = await import('../src/handlers/order.handler.js');
 
 const DESTINATION = { lat: -0.2, lng: -78.5 };
 const ORDER = {
@@ -76,6 +77,26 @@ const accept = (offerHandler, offer) => offerHandler.handle({
     orderId: offer.orderId,
     driverId: offer.driverId
   }
+});
+
+test('NEW_ORDER carries its trace correlation into dispatch processing', async () => {
+  clearDispatches();
+  const traceId = 'a4d98086-74dd-4682-a402-103ec4cd3eb1';
+  let receivedOrder;
+  const orderHandler = createOrderHandler({
+    onNewOrder: async (order) => { receivedOrder = order; },
+    onCancelOrder: async () => {},
+    onRetryOrder: async () => {}
+  });
+
+  await orderHandler.handle({
+    type: 'NEW_ORDER',
+    correlationId: traceId,
+    payload: { ...ORDER, orderId: 812 }
+  });
+
+  assert.equal(receivedOrder.traceId, traceId);
+  assert.equal(receivedOrder.orderId, 812);
 });
 
 test('getClosestDrivers ordena por cercanía, limita el resultado e ignora repartidores sin ubicación', () => {

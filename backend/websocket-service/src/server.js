@@ -23,11 +23,24 @@ import {
   getPendingOrderSearch,
   removePendingOrderSearch
 } from './stores/pending-order-search.store.js';
+import { traceContext } from './middleware/trace-context.js';
 
 const app = express();
 
-app.use(express.json());
+app.use(traceContext);
+app.use((req, res, next) => {
+  if (!req.originalUrl.startsWith('/api/monitoring')) {
+    logger.event('info', {
+      event: 'http.request.started',
+      trace_id: req.traceId,
+      method: req.method,
+      path: req.path
+    });
+  }
+  return next();
+});
 app.use(httpLogger);
+app.use(express.json());
 // Resumen de logs por nivel (Lab 4)
 app.get('/logs/resumen', (req, res) => res.json(getLogSummary()));
 
@@ -37,7 +50,8 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Trace-ID');
+    res.setHeader('Access-Control-Expose-Headers', 'X-Trace-ID');
   }
 
   if (req.method === 'OPTIONS') return res.sendStatus(204);

@@ -190,9 +190,11 @@ const tcpServer = createTcpServer({
           });
       }
     } catch (error) {
-      logger.error('Error procesando mensaje TCP', {
+      logger.event('error', {
+        event: 'tcp.message.processing.failed',
+        trace_id: message.correlationId,
         type: message.type,
-        message: error.message
+        error_code: error.code || 'MESSAGE_PROCESSING_FAILED'
       });
     }
   }

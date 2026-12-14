@@ -15,6 +15,9 @@ node_modules/
 # Código autogenerado de Prisma
 **/src/generated/prisma/
 
+# Directorios de pruebas de los microservicios
+backend/*-service/test/
+
 # Archivos de registro y sistema
 *.log
 npm-debug.log*
