@@ -67,7 +67,7 @@ const validarItems = (items) => {
   return [...porProducto.entries()].map(([productId, quantity]) => ({ productId, quantity }));
 };
 
-export const createOrder = async (orderData, user) => {
+export const createOrder = async (orderData, user, traceId) => {
   const {
     deliveryAddress,
     deliveryLat,
@@ -124,6 +124,12 @@ export const createOrder = async (orderData, user) => {
   //    todo en una transacción (si un producto no alcanza, no se crea nada).
   let order;
 
+  logger.event("info", {
+    event: "order.db.transaction.started",
+    trace_id: traceId,
+    user_id: user?.id == null ? undefined : String(user.id),
+    customer_id: String(customerId)
+  });
   try {
     order = await prisma.$transaction(async (tx) => {
       let lineas = [];
@@ -202,6 +208,14 @@ export const createOrder = async (orderData, user) => {
       });
     });
   } catch (error) {
+    logger.event(error.status && error.status < 500 ? "warn" : "error", {
+      event: "order.db.transaction.rolled_back",
+      trace_id: traceId,
+      user_id: user?.id == null ? undefined : String(user.id),
+      customer_id: String(customerId),
+      phase: "database_transaction",
+      error_code: error.code || (error.status ? `HTTP_${error.status}` : "DATABASE_ERROR")
+    });
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === "P2003") {
         throw new HttpError(
@@ -214,9 +228,23 @@ export const createOrder = async (orderData, user) => {
     throw error;
   }
 
+  logger.event("info", {
+    event: "order.db.transaction.committed",
+    trace_id: traceId,
+    user_id: user?.id == null ? undefined : String(user.id),
+    customer_id: order.customerId,
+    order_id: order.id
+  });
+
   // 2. Solicitar la creación de la entrega
   // Notificar al socket-service para que busque repartidores para el pedido.
   try {
+    logger.event("info", {
+      event: "dispatch.request.started",
+      trace_id: traceId,
+      order_id: order.id,
+      destination: "socket-service"
+    });
     const tcpClient = createTcpClient({
       serviceUrl: env.socketServiceUrl,
     });
@@ -226,9 +254,21 @@ export const createOrder = async (orderData, user) => {
       deliveryAddress: order.deliveryAddress,
       deliveryLat: Number(order.deliveryLat),
       deliveryLng: Number(order.deliveryLng),
+    }, traceId);
+    logger.event("info", {
+      event: "dispatch.request.sent",
+      trace_id: traceId,
+      order_id: order.id,
+      destination: "socket-service"
     });
   } catch (error) {
-    logger.error("Pedido creado, pero no se notificó al servidor TCP:", error.message);
+    logger.event("error", {
+      event: "dispatch.request.failed",
+      trace_id: traceId,
+      order_id: order.id,
+      destination: "socket-service",
+      error_code: error.code || "SOCKET_SERVICE_UNAVAILABLE"
+    });
   }
  
   return order;

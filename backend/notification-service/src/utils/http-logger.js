@@ -1,9 +1,17 @@
-// Registra cada petición HTTP (método, URL, estado, tamaño y tiempo) en el logger (nivel http).
+// Registra ruta, estado y duración sin guardar parámetros de la URL.
 import morgan from 'morgan';
 
 import { logger } from './logger.js';
 
 export const httpLogger = morgan(
-  ':method :url :status :res[content-length] - :response-time ms',
-  { stream: { write: (message) => logger.http(message.trim()) } }
+  (tokens, req, res) => JSON.stringify({
+    event: 'http.request.completed',
+    trace_id: req.traceId,
+    method: tokens.method(req, res),
+    path: req.path,
+    status: Number(tokens.status(req, res)),
+    duration_ms: Number(tokens['response-time'](req, res)),
+    user_id: req.user?.id == null ? undefined : String(req.user.id)
+  }),
+  { stream: { write: (message) => logger.event('http', JSON.parse(message)) } }
 );

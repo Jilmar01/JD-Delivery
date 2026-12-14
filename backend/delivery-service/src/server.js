@@ -7,15 +7,31 @@ import { prisma } from "./config/database.js";
 
 import deliveryRoutes from "./routes/delivery.routes.js";
 import defaultRoutes, { notFoundHandler } from "./routes/default.routes.js";
+import { traceContext } from "./middleware/trace-context.js";
 
 const app = express();
 
 // Middlewares globales
-app.use(express.json());
+app.use(traceContext);
+app.use((req, res, next) => {
+  logger.event("info", {
+    event: "http.request.started",
+    trace_id: req.traceId,
+    method: req.method,
+    path: req.path
+  });
+  return next();
+});
 app.use(httpLogger);
+app.use(express.json());
 // Resumen de logs por nivel (Lab 4)
 app.get('/logs/resumen', (req, res) => res.json(getLogSummary()));
-app.use(cors({ origin: true, credentials: true }));
+app.use(cors({
+  origin: true,
+  credentials: true,
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Trace-ID'],
+  exposedHeaders: ['X-Trace-ID']
+}));
 app.use(defaultRoutes);
 
 // Ruta principal

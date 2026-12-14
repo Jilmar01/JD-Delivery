@@ -15,15 +15,17 @@ export const createOrderHandler = ({
   onCancelOrder,
   onRetryOrder
 }) => {
-  const handleNewOrder = async (payload) => {
+  const handleNewOrder = async (payload, traceId) => {
   
     const existingDispatch = getDispatchByOrder(
       payload.orderId
     );
 
     if (existingDispatch) {
-      logger.warn('El pedido ya tiene un despacho', {
-        orderId: payload.orderId
+      logger.event('warn', {
+        event: 'dispatch.order.duplicate',
+        trace_id: traceId,
+        order_id: payload.orderId
       });
 
       return existingDispatch;
@@ -36,14 +38,17 @@ export const createOrderHandler = ({
       orderId: payload.orderId
     });
 
-    logger.info('Nuevo pedido recibido', {
-      orderId: payload.orderId,
-      dispatchId
+    logger.event('info', {
+      event: 'dispatch.order.received',
+      trace_id: traceId,
+      order_id: payload.orderId,
+      dispatch_id: dispatchId
     });
 
     await onNewOrder({
       ...payload,
-      dispatchId
+      dispatchId,
+      traceId
     });
 
     return dispatch;
@@ -104,7 +109,7 @@ export const createOrderHandler = ({
       return null;
     }
 
-    return handler(message.payload);
+    return handler(message.payload, message.correlationId);
   };
 
   return { handle };

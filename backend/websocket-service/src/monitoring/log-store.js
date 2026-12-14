@@ -2,8 +2,7 @@
 // los mantiene en memoria (últimas 24 h) y avisa de cada entrada nueva.
 // Es la fuente del panel de Monitoreo del administrador.
 //
-// Formato de cada línea (winston):  2026-12-05T20:44:16.852Z [INFO]: mensaje
-// Líneas de morgan (nivel HTTP):     GET /api/orders 200 123 - 8.6 ms
+// Admite logs JSON Lines y el formato anterior con prefijo de fecha.
 // Las líneas sin fecha (stack traces) se agregan al mensaje anterior.
 
 import fs from 'node:fs';
@@ -24,6 +23,43 @@ const parseHttp = (mensaje) => {
 };
 
 export const parseLinea = (linea, servicio) => {
+  try {
+    const parsed = JSON.parse(linea);
+    if (typeof parsed.timestamp === 'string' && typeof parsed.level === 'string') {
+      const ts = Date.parse(parsed.timestamp);
+      if (!Number.isFinite(ts)) return null;
+
+      const entry = {
+        ts,
+        service: parsed.service || servicio,
+        level: parsed.level.toLowerCase(),
+        message: typeof parsed.event === 'string'
+          ? JSON.stringify(parsed)
+          : parsed.message || JSON.stringify(parsed),
+        event: parsed.event,
+        trace_id: parsed.trace_id,
+        user_id: parsed.user_id,
+        order_id: parsed.order_id
+      };
+      if (
+        entry.level === 'http' &&
+        parsed.event === 'http.request.completed' &&
+        Number.isFinite(parsed.status) &&
+        Number.isFinite(parsed.duration_ms)
+      ) {
+        entry.http = {
+          method: parsed.method,
+          url: parsed.path,
+          status: parsed.status,
+          ms: parsed.duration_ms
+        };
+      }
+      return entry;
+    }
+  } catch {
+    // Los archivos antiguos usan el formato de texto con prefijo de fecha.
+  }
+
   const m = linea.match(LINEA);
   if (!m) return null;
 

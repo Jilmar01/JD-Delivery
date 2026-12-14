@@ -2,10 +2,17 @@ import { logger } from "../utils/logger.js";
 import * as orderService from "../services/order.service.js";
 import { successResponse, errorResponse } from "../utils/response.js";
 
-const handleError = (res, error, operation) => {
-  logger.error(`${operation}:`, error);
-
+const handleError = (req, res, error, operation) => {
   const statusCode = error.status || 500;
+  logger.event(statusCode < 500 ? "warn" : "error", {
+    event: "order.operation.failed",
+    trace_id: req.traceId,
+    user_id: req.user?.id == null ? undefined : String(req.user.id),
+    operation,
+    phase: error.phase || (error.status ? "request_validation" : "request_processing"),
+    http_status: statusCode,
+    error_code: error.code || `HTTP_${statusCode}`
+  });
 
   const msgError = error.status
     ? error.message
@@ -17,7 +24,12 @@ const handleError = (res, error, operation) => {
 // POST /api/orders
 export const createOrder = async (req, res) => {
   try {
-    const order = await orderService.createOrder(req.body, req.user);
+    logger.event("info", {
+      event: "order.create.started",
+      trace_id: req.traceId,
+      user_id: req.user?.id == null ? undefined : String(req.user.id)
+    });
+    const order = await orderService.createOrder(req.body, req.user, req.traceId);
 
     return successResponse(
       res,
@@ -26,7 +38,7 @@ export const createOrder = async (req, res) => {
       201
     );
   } catch (error) {
-    return handleError(res, error, "Error al crear pedido");
+    return handleError(req, res, error, "create_order");
   }
 };
 
@@ -44,6 +56,7 @@ export const getAllOrders = async (req, res) => {
     );
   } catch (error) {
     return handleError(
+      req,
       res,
       error,
       "Error al consultar pedidos"
@@ -62,7 +75,7 @@ export const getOrderById = async (req, res) => {
       order
     );
   } catch (error) {
-    return handleError(res, error, "Error al consultar pedido");
+    return handleError(req, res, error, "get_order");
   }
 };
 
@@ -73,7 +86,7 @@ export const deleteOrder = async (req, res) => {
 
     return successResponse(res, "Pedido eliminado correctamente", order);
   } catch (error) {
-    return handleError(res, error, "Error al eliminar pedido");
+    return handleError(req, res, error, "delete_order");
   }
 };
 
@@ -95,6 +108,7 @@ export const updateOrderStatus = async (req, res) => {
     );
   } catch (error) {
     return handleError(
+      req,
       res,
       error,
       "Error al actualizar estado del pedido"
@@ -118,6 +132,7 @@ export const getOffers = async (req, res) => {
     );
   } catch (error) {
     return handleError(
+      req,
       res,
       error,
       "Error al consultar offertas de pedidos"
@@ -141,6 +156,7 @@ export const searchDelivery = async (req, res) => {
     );
   } catch (error) {
     return handleError(
+      req,
       res,
       error,
       "Error al encontrar repartidor"

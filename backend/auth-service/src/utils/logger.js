@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 // Implementar winston para manejar logs
 import winston from 'winston';
 import 'winston-daily-rotate-file';
+import { getTraceId } from '../middleware/trace-context.js';
 
 const { createLogger, format, transports } = winston;
 
@@ -34,10 +35,15 @@ const base = createLogger({
   level: process.env.LOG_LEVEL || 'debug', // debug incluye los logs http de morgan
   format: format.combine(
     format.timestamp(),
-    format.printf(
-      ({ timestamp, level, message }) =>
-        `${timestamp} [${level.toUpperCase()}]: ${message}`
-    )
+    format.printf((info) => {
+      const { timestamp, level, ...fields } = info;
+      return JSON.stringify({
+        timestamp,
+        level: level.toLowerCase(),
+        ...fields,
+        service: SERVICE_NAME
+      });
+    })
   ),
   transports: [
     new transports.Console(),
@@ -62,14 +68,19 @@ const stringify = (value) => {
 };
 
 const write = (level) => (message, ...details) =>
-  base.log(level, [message, ...details].map(stringify).join(' '));
+  base.log({
+    level,
+    trace_id: getTraceId(),
+    message: [message, ...details].map(stringify).join(' ')
+  });
 
 export const logger = {
   error: write('error'),
   warn: write('warn'),
   info: write('info'),
   http: write('http'),
-  debug: write('debug')
+  debug: write('debug'),
+  event: (level, fields) => base.log({ level, trace_id: getTraceId(), ...fields })
 };
 
 export default logger;
@@ -89,8 +100,13 @@ export const getLogSummary = () => {
 
   const niveles = {};
   for (const line of fs.readFileSync(path.join(LOG_DIR, latest), 'utf-8').split('\n')) {
-    const match = line.match(/^\S+ \[(\w+)\]:/);
-    if (match) niveles[match[1]] = (niveles[match[1]] || 0) + 1;
+    let level;
+    try {
+      level = JSON.parse(line).level?.toUpperCase();
+    } catch {
+      level = line.match(/^\S+ \[(\w+)\]:/)?.[1];
+    }
+    if (level) niveles[level] = (niveles[level] || 0) + 1;
   }
 
   return { archivo: latest, niveles };

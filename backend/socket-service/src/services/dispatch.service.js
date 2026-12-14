@@ -69,15 +69,19 @@ export const createDispatchService = ({
         reason
       }, dispatch.dispatchId));
       // Es un aviso: el pedido se quedó sin repartidor (nadie aceptó o no hay nadie conectado)
-      logger.warn('Pedido sin repartidor: búsqueda agotada, se avisó al cliente', {
-        orderId: dispatch.orderId,
-        dispatchId: dispatch.dispatchId,
+      logger.event('warn', {
+        event: 'dispatch.no_drivers_available',
+        trace_id: orderData.get(dispatch.dispatchId)?.traceId,
+        order_id: dispatch.orderId,
+        dispatch_id: dispatch.dispatchId,
         reason
       });
     } catch (error) {
-      logger.error('No se pudo notificar que no hay repartidores disponibles', {
-        dispatchId: dispatch.dispatchId,
-        message: error.message
+      logger.event('error', {
+        event: 'dispatch.no_drivers_notification.failed',
+        trace_id: orderData.get(dispatch.dispatchId)?.traceId,
+        dispatch_id: dispatch.dispatchId,
+        error_code: error.code || 'NOTIFICATION_FAILED'
       });
     }
 
@@ -118,9 +122,11 @@ export const createDispatchService = ({
         );
 
       if (candidates.length === 0) {
-        logger.warn('No hay repartidores disponibles', {
-          dispatchId,
-          orderId: dispatch.orderId
+        logger.event('warn', {
+          event: 'dispatch.no_drivers_found',
+          order_id: dispatch.orderId,
+          dispatch_id: dispatchId,
+          trace_id: order.traceId
         });
 
         // Si aún no se ofreció el pedido, mantenemos la búsqueda activa para
@@ -203,17 +209,22 @@ export const createDispatchService = ({
 
           excludeDriver(dispatchId, offer.driverId);
 
-          logger.error('No se pudo enviar la oferta', {
+          logger.event('error', {
+            event: 'dispatch.offer.send.failed',
+            trace_id: order.traceId,
+            order_id: offer.orderId,
             offerId: offer.offerId,
-            message: error.message
+            error_code: error.code || 'OFFER_SEND_FAILED'
           });
         }
       }
 
-      logger.info('Ronda de ofertas iniciada', {
-        dispatchId,
+      logger.event('info', {
+        event: 'dispatch.offer_round.started',
+        dispatch_id: dispatchId,
         round: round.round,
-        offers: createdOffers.length
+        offers: createdOffers.length,
+        trace_id: order.traceId
       });
 
       await handleOfferFailure(dispatchId);
@@ -258,9 +269,11 @@ export const createDispatchService = ({
 
     await sendToWebSocket(message);
 
-    logger.info('Oferta vencida', {
-      offerId,
-      dispatchId: expired.dispatchId
+    logger.event('info', {
+      event: 'dispatch.offer.expired',
+      offer_id: offerId,
+      dispatch_id: expired.dispatchId,
+      trace_id: orderData.get(expired.dispatchId)?.traceId
     });
 
     await handleOfferFailure(expired.dispatchId);

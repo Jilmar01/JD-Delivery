@@ -52,12 +52,19 @@ test('consultarLogs filtra por servicio, nivel, texto y devuelve lo más recient
   const entries = [
     { ts: Date.now() - 3000, service: 'a', level: 'info', message: 'pedido 1' },
     { ts: Date.now() - 2000, service: 'b', level: 'error', message: 'pedido 2 falló' },
-    { ts: Date.now() - 1000, service: 'a', level: 'error', message: 'pedido 3 falló' }
+    {
+      ts: Date.now() - 1000,
+      service: 'a',
+      level: 'error',
+      message: 'falló la autenticación',
+      trace_id: 'a4d98086-74dd-4682-a402-103ec4cd3eb1'
+    }
   ];
 
-  assert.deepEqual(consultarLogs(entries, {}).map((e) => e.message), ['pedido 3 falló', 'pedido 2 falló', 'pedido 1']);
+  assert.deepEqual(consultarLogs(entries, {}).map((e) => e.message), ['falló la autenticación', 'pedido 2 falló', 'pedido 1']);
   assert.equal(consultarLogs(entries, { service: 'a', level: 'error' }).length, 1);
   assert.equal(consultarLogs(entries, { q: 'PEDIDO 2' })[0].service, 'b');
+  assert.equal(consultarLogs(entries, { q: 'a4d98086-74dd-4682-a402-103ec4cd3eb1' })[0].trace_id, 'a4d98086-74dd-4682-a402-103ec4cd3eb1');
   assert.equal(consultarLogs(entries, { limit: 1 }).length, 1);
 });
 

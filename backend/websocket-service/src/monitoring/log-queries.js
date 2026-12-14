@@ -6,9 +6,9 @@ const RETENCION_MIN = 24 * 60;
 
 // El servicio de despacho habla TCP (no HTTP): su actividad se mide con estos eventos.
 const EVENTOS = {
-  pedidosDespacho: 'Nuevo pedido recibido',
-  ofertasAceptadas: 'Oferta aceptada',
-  conexionesTcp: 'Nueva conexión TCP'
+  pedidosDespacho: { message: 'Nuevo pedido recibido', event: 'dispatch.order.received' },
+  ofertasAceptadas: { message: 'Oferta aceptada', event: 'offer.accepted' },
+  conexionesTcp: { message: 'Nueva conexión TCP', event: 'tcp.connection.opened' }
 };
 const nuevoResumen = (service) => ({
   service, total: 0, error: 0, warn: 0, requests: 0, totalMs: 0, ultimoError: null,
@@ -22,6 +22,13 @@ const minutosValidos = (valor, defecto) => {
 };
 
 const claseHttp = (status) => `${Math.floor(status / 100)}xx`;
+const coincideTexto = (entry, texto) => !texto || [
+  entry.message,
+  entry.event,
+  entry.trace_id,
+  entry.user_id,
+  entry.order_id
+].some((value) => value != null && String(value).toLowerCase().includes(texto));
 
 /** Entradas más recientes primero, filtradas por servicio, nivel, texto y tiempo. */
 export const consultarLogs = (entries, { service, level, q, minutes, limit } = {}) => {
@@ -38,7 +45,7 @@ export const consultarLogs = (entries, { service, level, q, minutes, limit } = {
     if (e.ts < desde) break;
     if (service && e.service !== service) continue;
     if (niveles && !niveles.includes(e.level)) continue;
-    if (texto && !e.message.toLowerCase().includes(texto)) continue;
+    if (!coincideTexto(e, texto)) continue;
     resultado.push(e);
   }
   return resultado;
@@ -82,7 +89,7 @@ export const histogramaLogs = (entries, { service, level, q, minutes } = {}) => 
     if (e.ts < limite) break;
     if (service && e.service !== service) continue;
     if (niveles && !niveles.includes(e.level)) continue;
-    if (texto && !e.message.toLowerCase().includes(texto)) continue;
+    if (!coincideTexto(e, texto)) continue;
 
     if (e.ts < desde) {
       anterior += 1;
@@ -157,8 +164,10 @@ export const calcularEstadisticas = (entries, servicios, { minutes } = {}) => {
     }
     if (e.level === 'warn') s.warn += 1;
     if (e.level === 'info') {
-      for (const [clave, texto] of Object.entries(EVENTOS)) {
-        if (e.message.startsWith(texto)) s.eventos[clave] += 1;
+      for (const [clave, evento] of Object.entries(EVENTOS)) {
+        if (e.event === evento.event || e.message.startsWith(evento.message)) {
+          s.eventos[clave] += 1;
+        }
       }
     }
     if (e.http) {

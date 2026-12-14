@@ -23,7 +23,7 @@ export const createTcpClient = ({ serviceUrl, timeoutMs = 5000 }) => {
     throw new Error("La configuración TCP del socket-service no es válida");
   }
 
-  const sendMessage = (type, payload) => new Promise((resolve, reject) => {
+  const sendMessage = (type, payload, correlationId) => new Promise((resolve, reject) => {
     const socket = net.createConnection({ host, port });
     let settled = false;
 
@@ -45,6 +45,7 @@ export const createTcpClient = ({ serviceUrl, timeoutMs = 5000 }) => {
         version: 1,
         type,
         messageId: randomUUID(),
+        correlationId,
         timestamp: new Date().toISOString(),
         payload,
       };

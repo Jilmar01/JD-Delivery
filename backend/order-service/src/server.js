@@ -11,12 +11,23 @@ import { prepararBase } from "./services/preparar-base.js";
 import orderRoutes from "./routes/order.routes.js";
 import productRoutes from "./routes/product.routes.js"
 import defaultRoutes, { notFoundHandler } from "./routes/default.routes.js";
+import { traceContext } from "./middleware/trace-context.js";
 
 const app = express();
 
 // Middlewares globales
-app.use(express.json());
+app.use(traceContext);
+app.use((req, res, next) => {
+  logger.event("info", {
+    event: "http.request.started",
+    trace_id: req.traceId,
+    method: req.method,
+    path: req.path
+  });
+  return next();
+});
 app.use(httpLogger);
+app.use(express.json());
 // Resumen de logs por nivel (Lab 4)
 app.get('/logs/resumen', (req, res) => res.json(getLogSummary()));
 const allowedOrigins = new Set(env.frontendOrigins);
@@ -39,7 +50,8 @@ app.use((req, res, next) => {
   res.setHeader("Access-Control-Allow-Origin", origin);
   res.setHeader("Vary", "Origin");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Trace-ID");
+  res.setHeader("Access-Control-Expose-Headers", "X-Trace-ID");
 
   if (req.method === "OPTIONS") {
     return res.sendStatus(204);
