@@ -246,7 +246,7 @@ function PanelRepartidor({ usuario, alCerrarSesion, onDisponibilidadChange }) {
       quitarOferta(datos.offerId ?? pedidoId)
 
       if (tipo === 'OFFER_EXPIRED') {
-        setAviso(`La oferta del pedido #${pedidoId} vencio.`)
+        setAviso('La oferta venció.')
       }
     } else if (tipo === 'ASSIGNMENT_CONFIRMED') {
       const oferta = ofertasRef.current.find(
@@ -268,10 +268,10 @@ function PanelRepartidor({ usuario, alCerrarSesion, onDisponibilidadChange }) {
           asignadoEn: datos.assignedAt ? new Date(datos.assignedAt).getTime() : Date.now(),
         },
       ])
-      setAviso(`Pedido #${pedidoId} asignado a ti.`)
+      setAviso('La oferta fue asignada a ti.')
     } else if (tipo === 'ASSIGNMENT_FAILED') {
       quitarOferta(datos.offerId ?? pedidoId)
-      setAviso(`No se pudo asignar el pedido #${pedidoId}: ${datos.reason || 'intenta nuevamente.'}`)
+      setAviso(`No se pudo asignar la oferta: ${datos.reason || 'intenta nuevamente.'}`)
     } else if (tipo === 'DELIVERY_STATUS_UPDATED') {
       if (datos.status === 'CANCELLED') {
         setEntregas((anteriores) => anteriores.filter(
@@ -280,7 +280,7 @@ function PanelRepartidor({ usuario, alCerrarSesion, onDisponibilidadChange }) {
         ))
         disponibleRef.current = true
         setDisponible(true)
-        setAviso(`El pedido #${pedidoId} fue cancelado por el cliente.`)
+        setAviso('El pedido fue cancelado por el cliente.')
       } else {
         setEntregas((anteriores) => anteriores.map((entrega) =>
           entrega.deliveryId === Number(datos.deliveryId)
@@ -340,12 +340,14 @@ function moverA(punto) {
   enviarUbicacion(punto, disponibleRef.current)
 }
 
+/*
 function cambiarDisponibilidad() {
   const nuevo = !disponible
   setDisponible(nuevo)
   disponibleRef.current = nuevo
   enviarUbicacion(posicionRef.current, nuevo)
 }
+*/
 
 function responder(oferta, aceptar) {
   setError('')
@@ -420,9 +422,20 @@ const tarjeta = 'rounded-3xl border border-slate-200 bg-white shadow-sm shadow-s
 return (
   <main className="min-h-screen bg-slate-50 text-slate-900">
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-7 sm:px-8 sm:py-10">
-      <section id="panel-repartidor" className="scroll-mt-28 relative isolate overflow-hidden rounded-3xl border border-white/10 text-white bg-gradient-to-br from-[#0B2A50] via-[#0A1E39] to-[#07172D] p-6 shadow-2xl shadow-blue-950/30 sm:p-9">
-        <div className="absolute -right-16 -top-24 -z-10 h-72 w-72 rounded-full bg-blue-500/20 blur-3xl" />
-        <div className="absolute -bottom-24 left-1/3 -z-10 h-56 w-56 rounded-full bg-cyan-400/10 blur-3xl" />
+      <section id="panel-repartidor" className="scroll-mt-28 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">J&amp;D Delivery</p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
+            Hola, {nombreCorto}.
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Recibes ofertas de los pedidos cercanos y gestionas tus entregas aquí.
+          </p>
+        </div>
+        <p role="status" className="text-sm font-medium text-slate-500">
+          {conectado ? 'En línea' : 'Sin conexión'}
+        </p>
+        {/*
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-blue-100 ring-1 ring-white/15 backdrop-blur-sm">
@@ -467,6 +480,7 @@ return (
             </span>
           </button>
         </div>
+        */}
       </section>
 
       <section aria-label="Resumen" className="grid grid-cols-2 gap-3 lg:grid-cols-4">

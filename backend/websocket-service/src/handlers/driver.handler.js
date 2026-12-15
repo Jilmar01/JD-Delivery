@@ -95,7 +95,7 @@ export const createDriverHandler = ({
       if (!orderResponse.ok || !orderResult?.success || !orderResult.data?.customerId) {
         throw new Error(
           orderResponse.status === 404
-            ? `El pedido #${delivery.orderId} de esta entrega ya no existe. Pide a un administrador que la cierre.`
+            ? 'El pedido de esta entrega ya no existe. Pide a un administrador que la cierre.'
             : orderResult?.message || 'No se pudo consultar el cliente del pedido'
         );
       }
@@ -172,7 +172,7 @@ export const createDriverHandler = ({
         inboxService.notify(customerId, {
           type: 'DELIVERY_COMPLETED',
           orderId: delivery.orderId,
-          message: `Tu pedido #${delivery.orderId} fue entregado. ¡Buen provecho!`
+          message: 'Tu pedido fue entregado. ¡Buen provecho!'
         });
         inboxService.closeChat({ orderId: delivery.orderId, customerId, driverId: userId });
       }

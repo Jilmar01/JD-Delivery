@@ -29,15 +29,13 @@ function CamionIcono() {
   )
 }
 
-function EncabezadoApp({ usuario, seccionActiva, onNavegar, disponibilidad, alCerrarSesion }) {
+function EncabezadoApp({ usuario, seccionActiva, onNavegar, alCerrarSesion }) {
   const [menuAbierto, setMenuAbierto] = useState(false)
   const [perfilAbierto, setPerfilAbierto] = useState(false)
   const perfilRef = useRef(null)
   const opciones = NAVEGACION[usuario.rol] || []
   const nombre = usuario.nombre?.trim() || usuario.correo || 'Usuario'
   const inicial = nombre.charAt(0).toUpperCase()
-  const esRepartidor = usuario.rol === 'REPARTIDOR'
-
   useEffect(() => {
     function cerrarAlInteractuarFuera(evento) {
       if (!perfilRef.current?.contains(evento.target)) setPerfilAbierto(false)
@@ -103,13 +101,6 @@ function EncabezadoApp({ usuario, seccionActiva, onNavegar, disponibilidad, alCe
           </nav>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            {esRepartidor && disponibilidad !== undefined && (
-              <span className={`hidden items-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold sm:inline-flex ${disponibilidad ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>
-                <span className={`h-2 w-2 rounded-full ${disponibilidad ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                {disponibilidad ? 'Disponible' : 'No disponible'}
-              </span>
-            )}
-
             <CampanaNotificaciones />
 
             <div className="relative border-l border-slate-200 pl-3" ref={perfilRef}>
@@ -169,12 +160,6 @@ function EncabezadoApp({ usuario, seccionActiva, onNavegar, disponibilidad, alCe
         {menuAbierto && (
           <nav aria-label="Navegación móvil" className="grid gap-1 border-t border-slate-200 pb-3 pt-2 lg:hidden">
             {opciones.map((opcion) => enlace(opcion, true))}
-            {esRepartidor && (
-              <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-600 sm:hidden">
-                <span className={`h-2 w-2 rounded-full ${disponibilidad ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                {disponibilidad ? 'Disponible para pedidos' : 'No disponible'}
-              </div>
-            )}
             <div className="px-3 py-2 text-xs text-slate-500 sm:hidden">{nombre}</div>
           </nav>
         )}

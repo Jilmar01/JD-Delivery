@@ -171,8 +171,8 @@ function ModalPago({ productos, subtotalCentavos, envioCentavos = 0, totalCentav
         <div className="space-y-5 p-6 sm:p-8">
           <div role="tablist" aria-label="Método de pago" className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1">
             {[
-              { id: 'TARJETA', texto: 'Tarjeta de débito' },
               { id: 'EFECTIVO', texto: 'Efectivo' },
+              { id: 'TARJETA', texto: 'Tarjeta de crédito' },
             ].map((opcion) => (
               <button
                 key={opcion.id}

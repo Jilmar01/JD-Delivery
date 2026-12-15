@@ -16,6 +16,19 @@ const readServiceResponse = async (response, defaultMessage) => {
   return result?.data ?? result;
 };
 
+const resumirDireccionNotificacion = (direccion) => {
+  const partes = String(direccion || '')
+    .split(',')
+    .map((parte) => parte.trim())
+    .filter(Boolean)
+    .filter((parte) =>
+      !/\b(?:avenida|av\.?|cant[oó]n|provincia|pa[ií]s|c[oó]digo postal|postal code|ecuador)\b/i.test(parte) &&
+      !/\b\d{5,}\b/.test(parte)
+    );
+
+  return partes.slice(0, 2).join(', ') || 'Lugar no especificado';
+};
+
 export const createOrderHandler = ({
   notificationService,
   inboxService,
@@ -114,7 +127,7 @@ export const createOrderHandler = ({
     inboxService.notify(driverId, {
       type: 'ORDER_CANCELLED',
       orderId,
-      message: `El pedido #${orderId} fue cancelado. Ya no tienes que entregarlo.`
+      message: 'El pedido fue cancelado. Ya no tienes que entregarlo.'
     });
     inboxService.closeChat({ orderId, customerId: order?.customerId, driverId });
   };
@@ -394,7 +407,7 @@ export const createOrderHandler = ({
         inboxService.notify(payload.driverId, {
           type: 'ORDER_CREATED',
           orderId: Number(payload.orderId),
-          message: `Nuevo pedido #${payload.orderId} cerca de ti${payload.deliveryAddress ? `: ${payload.deliveryAddress}` : ''}.`
+          message: `Nuevo pedido #${payload.orderId}: ${resumirDireccionNotificacion(payload.deliveryAddress)}`
         });
         break;
       }
