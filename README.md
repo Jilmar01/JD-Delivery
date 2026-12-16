@@ -59,13 +59,20 @@ Requiere Docker Desktop instalado.
 .\run-docker.ps1 -Borrar     # apaga y borra la base de Docker (pide confirmación)
 ```
 
-Levanta su propio PostgreSQL (puerto 5434, no usa el local), los 6 microservicios y el frontend. Las tablas se crean al arrancar cada servicio y el order-service carga el catálogo de productos. La primera vez el script pide los datos del administrador (la base de Docker empieza vacía; clientes y repartidores se registran desde la app). No se puede usar a la vez que `run.ps1`: usan los mismos puertos.
+Levanta su propio PostgreSQL (puerto 5434, no usa el local), los 6 microservicios y el frontend. Las tablas se crean al arrancar cada servicio y el order-service carga el catálogo de productos. La primera vez se crean las cuentas `cliente`, `repartidor` y `admin` con una contraseña común que solicita el script; si ya existen, se conservan sin cambios. No se puede usar a la vez que `run.ps1`: usan los mismos puertos.
 
-Sin el script: `docker compose up --build` y luego `docker compose exec auth-service npm run usuarios -- crear-admin admin admin@admin.com <contraseña>`. Variables opcionales en un `.env` junto al compose: `POSTGRES_PASSWORD` y `JWT_SECRET`.
+Sin el script: `docker compose up --build` y, cuando los servicios estén listos, crea las cuentas iniciales con una variable de entorno local:
+
+```powershell
+$env:INITIAL_USERS_PASSWORD = Read-Host 'Contrasena comun para las cuentas'
+docker compose exec -T -e "INITIAL_USERS_PASSWORD=$env:INITIAL_USERS_PASSWORD" auth-service node scripts/usuarios.js crear-iniciales
+```
+
+También puedes definir `INITIAL_USERS_PASSWORD` antes de ejecutar `.\run-docker.ps1` o `.\run.ps1` para evitar que lo soliciten. Las cuentas iniciales son `cliente` (`cliente@jd-delivery.local`), `repartidor` (`repartidor@jd-delivery.local`) y `admin` (`admin@admin.com`). La contraseña no se guarda en el repositorio. Variables opcionales en un `.env` junto al compose: `POSTGRES_PASSWORD` y `JWT_SECRET`.
 
 - Aplicación: http://localhost:5173
 
-**Primera vez:** la descarga de imágenes y la construcción tardan unos minutos; las siguientes veces es rápido. Al final pide los datos del administrador. Con Enter se aceptan los valores por defecto: usuario `admin`, correo `admin@admin.com`, contraseña `admin123`. Ese admin es solo de la base de Docker. Clientes y repartidores se registran desde la app.
+**Primera vez:** la descarga de imágenes y la construcción tardan unos minutos; las siguientes veces es rápido. El script pide una contraseña común para las tres cuentas iniciales. Estas cuentas son para desarrollo local; cambia su contraseña si el entorno deja de ser local.
 
 **Uso diario**
 

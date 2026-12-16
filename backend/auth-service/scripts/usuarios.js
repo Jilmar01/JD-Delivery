@@ -3,6 +3,7 @@
 //   npm run usuarios -- listar
 //   npm run usuarios -- hay-admin            (imprime si/no)
 //   npm run usuarios -- crear-admin <usuario> <correo> <contraseña>
+//   INITIAL_USERS_PASSWORD=... npm run usuarios -- crear-iniciales
 //   npm run usuarios -- rol <correo|id> <CUSTOMER|DELIVERY_PERSON|ADMIN>
 //   npm run usuarios -- eliminar <correo|id>
 import "dotenv/config";
@@ -11,6 +12,11 @@ import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 const ROLES = ["CUSTOMER", "DELIVERY_PERSON", "ADMIN"];
+const USUARIOS_INICIALES = [
+  { username: "cliente", email: "cliente@jd-delivery.local", role: "CUSTOMER" },
+  { username: "repartidor", email: "repartidor@jd-delivery.local", role: "DELIVERY_PERSON" },
+  { username: "admin", email: "admin@admin.com", role: "ADMIN" },
+];
 
 const buscar = (clave) =>
   /^\d+$/.test(clave)
@@ -34,6 +40,24 @@ const comandos = {
     console.log(cantidad > 0 ? "si" : "no");
   },
 
+  async "hay-iniciales"() {
+    const encontrados = await Promise.all(
+      USUARIOS_INICIALES.map((inicial) =>
+        prisma.user.findFirst({
+          where: {
+            OR: [{ username: inicial.username }, { email: inicial.email }],
+          },
+          select: { role: true },
+        })
+      )
+    );
+    console.log(
+      encontrados.every((usuario, indice) => usuario?.role === USUARIOS_INICIALES[indice].role)
+        ? "si"
+        : "no"
+    );
+  },
+
   async "crear-admin"(username, email, password) {
     if (!username || !email || !password) {
       throw new Error("Uso: crear-admin <usuario> <correo> <contraseña>");
@@ -49,6 +73,42 @@ const comandos = {
       },
     });
     console.log(`Administrador creado: #${admin.id} ${admin.username} <${admin.email}>`);
+  },
+
+  async "crear-iniciales"() {
+    const password = process.env.INITIAL_USERS_PASSWORD;
+    if (typeof password !== "string" || password.length < 8 || Buffer.byteLength(password, "utf8") > 72) {
+      throw new Error("Configura INITIAL_USERS_PASSWORD con una contraseña de 8 a 72 bytes.");
+    }
+
+    for (const inicial of USUARIOS_INICIALES) {
+      const existente = await prisma.user.findFirst({
+        where: {
+          OR: [
+            { username: inicial.username },
+            { email: inicial.email },
+          ],
+        },
+      });
+
+      if (existente) {
+        if (existente.role !== inicial.role) {
+          throw new Error(
+            `La cuenta ${inicial.username} ya existe con el rol ${existente.role}; no se modificó.`
+          );
+        }
+        console.log(`La cuenta ${inicial.username} ya existe; se conserva sin cambios.`);
+        continue;
+      }
+
+      const usuario = await prisma.user.create({
+        data: {
+          ...inicial,
+          password: await bcrypt.hash(password, 12),
+        },
+      });
+      console.log(`Cuenta inicial creada: #${usuario.id} ${usuario.username} (${usuario.role})`);
+    }
   },
 
   async rol(clave, rol) {
@@ -80,7 +140,7 @@ try {
     throw new Error(`Comando desconocido "${comando}". Usa: ${Object.keys(comandos).join(", ")}`);
   }
   await comandos[comando](...args);
-  if (comando !== "listar" && comando !== "hay-admin") await listar();
+  if (!["listar", "hay-admin", "hay-iniciales"].includes(comando)) await listar();
 } catch (error) {
   console.error(error.code === "P2002" ? "Ese usuario o correo ya existe" : error.message);
   process.exitCode = 1;

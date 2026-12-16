@@ -18,20 +18,6 @@ const ESTADOS = [
   { id: 'activos', texto: 'Activos' },
   { id: 'inactivos', texto: 'Inactivos' },
 ]
-const PERIODOS = [
-  { dias: 7, etiqueta: '7 días' },
-  { dias: 30, etiqueta: '30 días' },
-  { dias: 90, etiqueta: '90 días' },
-]
-const botonPeriodo = (activo) =>
-  `rounded-lg border px-3 py-2 text-sm font-medium transition ${
-    activo
-      ? 'border-blue-600 bg-blue-600 text-white'
-      : 'border-slate-300 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50'
-  }`
-
-const fecha = (valor) => (valor ? new Date(valor).toLocaleDateString('es-EC') : '—')
-
 /** Interruptor accesible para activar o desactivar una cuenta. */
 function Interruptor({ activo, ocupado, etiqueta, alCambiar }) {
   return (
@@ -66,7 +52,6 @@ function PanelUsuarios({ usuario, alCerrarSesion }) {
   const [aviso, setAviso] = useState('')
   const [filtro, setFiltro] = useState('todos')
   const [estado, setEstado] = useState('todos')
-  const [dias, setDias] = useState(30)
   const [busqueda, setBusqueda] = useState('')
   const [ocupados, setOcupados] = useState({})
   const [version, setVersion] = useState(0)
@@ -151,8 +136,7 @@ function PanelUsuarios({ usuario, alCerrarSesion }) {
   const visibles = filtradas.filter(
     (c) => !texto || c.username.toLowerCase().includes(texto) || c.email.toLowerCase().includes(texto)
   )
-  const etiquetaPeriodo = PERIODOS.find((p) => p.dias === dias)?.etiqueta
-  const hayFiltros = filtro !== 'todos' || estado !== 'todos' || dias !== 30
+  const hayFiltros = filtro !== 'todos' || estado !== 'todos'
 
   return (
     <main className="mx-auto max-w-7xl space-y-6 px-4 py-7 sm:px-8 sm:py-10">
@@ -167,93 +151,68 @@ function PanelUsuarios({ usuario, alCerrarSesion }) {
       {/* 1. Filtros */}
       <section
         aria-labelledby="titulo-filtros-usuarios"
-        className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/60 sm:px-7"
+        className="flex flex-wrap items-end gap-x-6 gap-y-4 border-b border-slate-200 pb-5"
       >
-        <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
-          <h2
-            id="titulo-filtros-usuarios"
-            className="w-full text-sm font-bold uppercase tracking-wider text-slate-500 lg:w-auto lg:self-center"
-          >
-            Filtros
-          </h2>
+        <h2 id="titulo-filtros-usuarios" className="text-sm font-bold uppercase tracking-wider text-slate-500">
+          Filtrar usuarios
+        </h2>
 
-          <div>
-            <p id="etiqueta-rol" className="mb-1.5 text-xs font-medium text-slate-500">Rol</p>
-            <div role="group" aria-labelledby="etiqueta-rol" className="flex gap-1 rounded-xl bg-slate-100 p-1">
-              {FILTROS.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  aria-pressed={filtro === f.id}
-                  onClick={() => setFiltro(f.id)}
-                  className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
-                    filtro === f.id ? 'bg-white text-blue-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {f.texto}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <label className="block text-xs font-medium text-slate-500">
-            <span className="mb-1.5 block">Estado</span>
-            <select
-              value={estado}
-              onChange={(e) => setEstado(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15"
-            >
-              {ESTADOS.map((e) => (
-                <option key={e.id} value={e.id}>{e.texto}</option>
-              ))}
-            </select>
-          </label>
-
-          <div>
-            <p id="etiqueta-periodo-usuarios" className="mb-1.5 text-xs font-medium text-slate-500">
-              Periodo de registros
-            </p>
-            <div className="flex gap-2" role="group" aria-labelledby="etiqueta-periodo-usuarios">
-              {PERIODOS.map((p) => (
-                <button
-                  key={p.dias}
-                  type="button"
-                  onClick={() => setDias(p.dias)}
-                  aria-pressed={dias === p.dias}
-                  className={botonPeriodo(dias === p.dias)}
-                >
-                  {p.etiqueta}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="ml-auto flex gap-2">
-            {hayFiltros && (
+        <div>
+          <p id="etiqueta-rol" className="mb-1.5 text-xs font-medium text-slate-500">Rol</p>
+          <div role="group" aria-labelledby="etiqueta-rol" className="flex gap-1 rounded-xl bg-slate-100 p-1">
+            {FILTROS.map((f) => (
               <button
+                key={f.id}
                 type="button"
-                onClick={() => {
-                  setFiltro('todos')
-                  setEstado('todos')
-                  setDias(30)
-                }}
-                className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                aria-pressed={filtro === f.id}
+                onClick={() => setFiltro(f.id)}
+                className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
+                  filtro === f.id ? 'bg-white text-blue-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
               >
-                Limpiar filtros
+                {f.texto}
               </button>
-            )}
+            ))}
+          </div>
+        </div>
+
+        <label className="block text-xs font-medium text-slate-500">
+          <span className="mb-1.5 block">Estado</span>
+          <select
+            value={estado}
+            onChange={(e) => setEstado(e.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15"
+          >
+            {ESTADOS.map((e) => (
+              <option key={e.id} value={e.id}>{e.texto}</option>
+            ))}
+          </select>
+        </label>
+
+        <div className="ml-auto flex gap-2">
+          {hayFiltros && (
             <button
               type="button"
               onClick={() => {
-                setCargando(true)
-                setVersion((v) => v + 1)
+                setFiltro('todos')
+                setEstado('todos')
               }}
-              disabled={cargando}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800 disabled:cursor-wait disabled:opacity-60"
+              className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
             >
-              {cargando ? 'Cargando…' : 'Actualizar'}
+              Limpiar filtros
             </button>
-          </div>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setCargando(true)
+              setVersion((v) => v + 1)
+            }}
+            disabled={cargando}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800 disabled:cursor-wait disabled:opacity-60"
+          >
+            {cargando ? 'Cargando…' : 'Actualizar'}
+          </button>
         </div>
       </section>
 
@@ -270,7 +229,7 @@ function PanelUsuarios({ usuario, alCerrarSesion }) {
 
       {/* 2. Gráficos */}
       {!cargando && cuentas.length > 0 && (
-        <DashboardUsuarios cuentas={filtradas} dias={dias} etiquetaPeriodo={etiquetaPeriodo} />
+        <DashboardUsuarios cuentas={filtradas} />
       )}
 
       {/* 3. Datos */}
@@ -302,7 +261,6 @@ function PanelUsuarios({ usuario, alCerrarSesion }) {
                   <th className="px-5 py-3">Usuario</th>
                   <th className="px-5 py-3">Correo</th>
                   <th className="px-5 py-3">Rol</th>
-                  <th className="px-5 py-3">Registrado</th>
                   <th className="px-5 py-3">Estado</th>
                   <th className="px-5 py-3">Contraseña</th>
                 </tr>
@@ -330,7 +288,6 @@ function PanelUsuarios({ usuario, alCerrarSesion }) {
                         ))}
                       </select>
                     </td>
-                    <td className="px-5 py-3 text-slate-600">{fecha(c.createdAt)}</td>
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-3">
                         <Interruptor

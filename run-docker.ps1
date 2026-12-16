@@ -3,7 +3,7 @@
 
   Uso:
     .\run-docker.ps1             # enciende Docker Desktop si hace falta, construye y levanta todo,
-                                 # crea el administrador la primera vez y abre la app
+                                 # asegura las cuentas iniciales la primera vez y abre la app
     .\run-docker.ps1 -Detener    # apaga los contenedores (los datos de Docker se conservan)
     .\run-docker.ps1 -Logs       # muestra los logs de todos los contenedores en vivo
     .\run-docker.ps1 -Borrar     # apaga y BORRA la base de Docker (pide confirmacion)
@@ -113,7 +113,7 @@ for ($intento = 1; $intento -le 3; $intento++) {
 }
 Ok 'Contenedores en marcha'
 
-# --- Administrador (la base de Docker empieza vacia) ----------------------
+# --- Usuarios iniciales --------------------------------------------------
 Step 'Esperando al servicio de usuarios'
 $hayAdmin = $null
 $limite = (Get-Date).AddMinutes(3)
@@ -126,15 +126,25 @@ while (-not $hayAdmin) {
 }
 Write-Host ''
 
-if ($hayAdmin -eq 'no') {
-  Step 'Primera vez: crear el administrador de Docker'
-  $usuario = Read-Host 'Usuario [admin]';                if (-not $usuario) { $usuario = 'admin' }
-  $correo  = Read-Host 'Correo [admin@admin.com]';       if (-not $correo)  { $correo = 'admin@admin.com' }
-  $clave   = Read-Host 'Contrasena (minimo 6) [admin123]'; if (-not $clave) { $clave = 'admin123' }
-  docker compose exec -T auth-service node scripts/usuarios.js crear-admin $usuario $correo $clave
-  if ($LASTEXITCODE -ne 0) { Warn 'No se pudo crear el administrador; puedes reintentar con el comando del README.' }
+$iniciales = Invoke-Tolerante { docker compose exec -T auth-service node scripts/usuarios.js hay-iniciales }
+$estadoIniciales = @($iniciales) | Where-Object { "$_".Trim() -match '^(si|no)$' } | Select-Object -Last 1
+if ($LASTEXITCODE -ne 0 -or -not $estadoIniciales) {
+  throw 'No se pudo consultar el estado de las cuentas iniciales.'
+}
+
+if ("$estadoIniciales".Trim() -eq 'no') {
+  $clave = $env:INITIAL_USERS_PASSWORD
+  if (-not $clave) { $clave = Read-Host 'Contrasena comun para cliente, repartidor y admin (minimo 8 caracteres)' }
+  if (-not $clave) { throw 'Se requiere una contrasena para crear las cuentas iniciales.' }
+
+  Step 'Asegurando las cuentas cliente, repartidor y admin'
+  docker compose exec -T -e "INITIAL_USERS_PASSWORD=$clave" auth-service node scripts/usuarios.js crear-iniciales
+  if ($LASTEXITCODE -ne 0) {
+    throw 'No se pudieron asegurar las cuentas iniciales. Revisa la contrasena y los logs del auth-service.'
+  }
+  Ok 'Cuentas iniciales listas (las cuentas existentes se conservan)'
 } else {
-  Ok 'El administrador ya existe'
+  Ok 'Las cuentas cliente, repartidor y admin ya existen'
 }
 
 # --- Listo -----------------------------------------------------------------

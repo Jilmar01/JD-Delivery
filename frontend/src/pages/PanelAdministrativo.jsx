@@ -32,17 +32,6 @@ const ETIQUETAS_FILTRO = {
   CANCELADO: 'Cancelado',
 }
 const EN_PROCESO = ['CONFIRMADO', 'EN_PREPARACION', 'EN_CAMINO']
-const PERIODOS = [
-  { dias: 7, etiqueta: '7 días' },
-  { dias: 30, etiqueta: '30 días' },
-  { dias: 90, etiqueta: '90 días' },
-]
-const DIA_MS = 24 * 60 * 60 * 1000
-const inicioDeHoy = () => {
-  const fecha = new Date()
-  fecha.setHours(0, 0, 0, 0)
-  return fecha.getTime()
-}
 const TAMANO_PAGINA = 5
 // Order Service devuelve la lista completa: se carga una vez y se filtra/pagina aquí,
 // así el filtro y los contadores abarcan todos los pedidos y no solo la página visible.
@@ -94,12 +83,10 @@ function tiempoDeEntrega(entrega, ahora) {
     : `En curso · ${formatoDuracion(ahora - inicio)}`
 }
 
-function PanelAdministrativo({ usuario }) {
+function PanelAdministrativo({ usuario, alCerrarSesion }) {
   const [pedidos, setPedidos] = useState([])
   const [entregas, setEntregas] = useState({})
   const [filtro, setFiltro] = useState('TODOS')
-  const [dias, setDias] = useState(30)
-  const [hoy] = useState(inicioDeHoy)
   const [paginaActual, setPaginaActual] = useState(0)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
@@ -166,6 +153,7 @@ function PanelAdministrativo({ usuario }) {
       } catch (err) {
         if (!desmontado) {
           setError(err.message || 'No se pudieron cargar los pedidos.')
+          if (err.status === 401) alCerrarSesion?.(err.message)
         }
       } finally {
         if (!desmontado) {
@@ -229,7 +217,7 @@ function PanelAdministrativo({ usuario }) {
       socket?.removeAllListeners()
       socket?.disconnect()
     }
-  }, [cargarEntregas, usuario.demo, usuario.token])
+  }, [alCerrarSesion, cargarEntregas, usuario.demo, usuario.token])
 
   async function recargarPedidos() {
     setCargando(true)
@@ -244,20 +232,19 @@ function PanelAdministrativo({ usuario }) {
       setError('')
     } catch (err) {
       setError(err.message || 'No se pudieron cargar los pedidos.')
+      if (err.status === 401) alCerrarSesion?.(err.message)
     } finally {
       setCargando(false)
     }
   }
 
-  // Filtros: el periodo y el estado se aplican a las cifras, a los gráficos y a la tabla
-  const desde = hoy - (dias - 1) * DIA_MS
-  const delPeriodo = pedidos.filter((pedido) => new Date(pedido.createdAt).getTime() >= desde)
+  // El único filtro del panel administrativo es el estado del pedido.
+  const delPeriodo = pedidos
   const conteo = (estados) =>
     delPeriodo.filter((pedido) => estados.includes(pedido.estado)).length
   const delEstado = (lista) =>
     filtro === 'TODOS' ? lista : lista.filter((pedido) => pedido.estado === filtro)
   const pedidosVisibles = delEstado(delPeriodo)
-  const etiquetaPeriodo = PERIODOS.find((p) => p.dias === dias)?.etiqueta
   const totalPaginas = Math.max(1, Math.ceil(pedidosVisibles.length / TAMANO_PAGINA))
   const pagina = Math.min(paginaActual, totalPaginas - 1)
   const pedidosDeLaPagina = pedidosVisibles.slice(
@@ -301,20 +288,17 @@ function PanelAdministrativo({ usuario }) {
   )
   return (
     <main className="mx-auto max-w-7xl space-y-7 px-5 py-8 text-slate-900 sm:px-8 sm:py-10">
-      <section id="dashboard-admin" className="scroll-mt-28 relative overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-r from-white via-white to-blue-50 p-6 shadow-sm sm:p-8">
-        <div className="absolute -right-10 -top-16 h-48 w-48 rounded-full bg-blue-200/40 blur-3xl" />
-        <div className="relative flex flex-wrap items-end justify-between gap-5">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-widest text-blue-700">
-              Operaciones · Administrador
-            </p>
-            <h2 className="mt-2 text-2xl font-bold text-slate-950 sm:text-3xl">
-              Panel de pedidos
-            </h2>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-              Supervisa los pedidos y sus cambios de estado en tiempo real.
-            </p>
-          </div>
+      <section id="dashboard-admin" className="scroll-mt-28 flex flex-wrap items-end justify-between gap-5">
+        <div>
+          <p className="text-sm font-semibold uppercase tracking-widest text-blue-700">
+            Operaciones · Administrador
+          </p>
+          <h2 className="mt-2 text-2xl font-bold text-slate-950 sm:text-3xl">
+            Panel de pedidos
+          </h2>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
+            Supervisa los pedidos y sus cambios de estado en tiempo real.
+          </p>
 
           {usuario.demo ? (
             <div
@@ -360,80 +344,50 @@ function PanelAdministrativo({ usuario }) {
 
       <section
         aria-labelledby="titulo-filtros"
-        className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/60 sm:px-7"
+        className="flex flex-wrap items-end gap-x-6 gap-y-4 border-b border-slate-200 pb-5"
       >
-        <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
-          <h3 id="titulo-filtros" className="w-full text-sm font-bold uppercase tracking-wider text-slate-500 lg:w-auto lg:self-center">
-            Filtros
-          </h3>
-
-          <div>
-            <p id="etiqueta-periodo" className="mb-1.5 text-xs font-medium text-slate-500">Periodo</p>
-            <div className="flex gap-2" role="group" aria-labelledby="etiqueta-periodo">
-              {PERIODOS.map((p) => (
-                <button
-                  key={p.dias}
-                  type="button"
-                  onClick={() => {
-                    setDias(p.dias)
-                    setPaginaActual(0)
-                  }}
-                  aria-pressed={dias === p.dias}
-                  className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${
-                    dias === p.dias
-                      ? 'border-blue-600 bg-blue-600 text-white'
-                      : 'border-slate-300 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50'
-                  }`}
-                >
-                  {p.etiqueta}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <label className="block text-xs font-medium text-slate-500">
-            <span className="mb-1.5 block">Estado</span>
-            <select
-              aria-label="Filtrar pedidos por estado"
-              value={filtro}
-              onChange={(evento) => {
-                setFiltro(evento.target.value)
-                setPaginaActual(0)
-              }}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15"
-            >
-              {FILTROS.map((estado) => (
-                <option key={estado} value={estado}>
-                  {ETIQUETAS_FILTRO[estado]} (
-                  {estado === 'TODOS' ? delPeriodo.length : conteo([estado])})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div className="ml-auto flex gap-2">
-            {(filtro !== 'TODOS' || dias !== 30) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setFiltro('TODOS')
-                  setDias(30)
-                  setPaginaActual(0)
-                }}
-                className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-              >
-                Limpiar filtros
-              </button>
-            )}
+        <h3 id="titulo-filtros" className="text-sm font-bold uppercase tracking-wider text-slate-500">
+          Filtrar pedidos
+        </h3>
+        <label className="block text-xs font-medium text-slate-500">
+          <span className="mb-1.5 block">Estado</span>
+          <select
+            aria-label="Filtrar pedidos por estado"
+            value={filtro}
+            onChange={(evento) => {
+              setFiltro(evento.target.value)
+              setPaginaActual(0)
+            }}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15"
+          >
+            {FILTROS.map((estado) => (
+              <option key={estado} value={estado}>
+                {ETIQUETAS_FILTRO[estado]} ({estado === 'TODOS' ? delPeriodo.length : conteo([estado])})
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="ml-auto flex gap-2">
+          {filtro !== 'TODOS' && (
             <button
               type="button"
-              onClick={recargarPedidos}
-              disabled={cargando}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800 disabled:cursor-wait disabled:opacity-60"
+              onClick={() => {
+                setFiltro('TODOS')
+                setPaginaActual(0)
+              }}
+              className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
             >
-              {cargando ? 'Cargando…' : 'Actualizar'}
+              Limpiar filtro
             </button>
-          </div>
+          )}
+          <button
+            type="button"
+            onClick={recargarPedidos}
+            disabled={cargando}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800 disabled:cursor-wait disabled:opacity-60"
+          >
+            {cargando ? 'Cargando…' : 'Actualizar'}
+          </button>
         </div>
       </section>
 
@@ -461,7 +415,6 @@ function PanelAdministrativo({ usuario }) {
       {pedidos.length > 0 && (
         <DashboardPedidos
           pedidos={delEstado(pedidos)}
-          dias={dias}
           token={usuario.demo ? undefined : usuario.token}
         />
       )}
@@ -473,7 +426,7 @@ function PanelAdministrativo({ usuario }) {
               Todos los pedidos
             </h3>
             <p className="mt-1 text-sm text-slate-500">
-              Pedidos de los últimos {etiquetaPeriodo}
+              Todos los pedidos registrados
               {filtro === 'TODOS' ? '' : ` en estado "${ETIQUETAS_FILTRO[filtro]}"`}.
             </p>
           </div>

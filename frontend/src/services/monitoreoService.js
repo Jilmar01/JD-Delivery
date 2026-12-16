@@ -14,7 +14,11 @@ async function consultar(ruta, token) {
 
   const datos = await respuesta.json().catch(() => null)
   if (!respuesta.ok || !datos?.success) {
-    throw new Error(datos?.message || mensajePorEstado(respuesta.status, 'El servicio de monitoreo'))
+    const error = new Error(
+      datos?.message || mensajePorEstado(respuesta.status, 'El servicio de monitoreo')
+    )
+    error.status = respuesta.status
+    throw error
   }
   return datos.data
 }

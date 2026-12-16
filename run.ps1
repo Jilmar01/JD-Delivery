@@ -2,7 +2,7 @@
   J&D Delivery - arranca TODO el proyecto con un solo comando.
 
   Uso:
-    .\run.ps1              # instala lo que falte y levanta backend + frontend (NO toca la DB)
+    .\run.ps1              # instala lo que falte, asegura cuentas iniciales y levanta todo
     .\run.ps1 -Setup       # fuerza npm install + prisma generate
     .\run.ps1 -Migrate     # ademas corre prisma migrate deploy (solo si lo necesitas)
     .\run.ps1 -InitDb      # BD nuevas/vacias: crea las tablas con prisma db push (no borra datos)
@@ -117,6 +117,37 @@ foreach ($s in $Services) {
     }
   }
 }
+
+# --- Usuarios iniciales --------------------------------------------------
+Step 'Comprobando las cuentas cliente, repartidor y admin'
+$authDir = Join-Path $Backend 'auth-service'
+$passwordAnterior = $env:INITIAL_USERS_PASSWORD
+Push-Location $authDir
+try {
+  $salidaIniciales = npm run usuarios -- hay-iniciales
+  if ($LASTEXITCODE -ne 0) { throw 'No se pudo consultar la base de datos de usuarios.' }
+  $estadoIniciales = @($salidaIniciales) | Where-Object { "$_".Trim() -match '^(si|no)$' } | Select-Object -Last 1
+  if (-not $estadoIniciales) { throw 'El servicio de usuarios devolvio una respuesta inesperada.' }
+
+  if ("$estadoIniciales".Trim() -eq 'no') {
+    $claveInicial = $passwordAnterior
+    if (-not $claveInicial) {
+      $claveInicial = Read-Host 'Contrasena comun para cliente, repartidor y admin (minimo 8 caracteres)'
+    }
+    if (-not $claveInicial) { throw 'Se requiere una contrasena para crear las cuentas iniciales.' }
+
+    $env:INITIAL_USERS_PASSWORD = $claveInicial
+    npm run usuarios -- crear-iniciales
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudieron crear las cuentas iniciales.' }
+    Ok 'Cuentas iniciales listas (las cuentas existentes se conservan)'
+  } else {
+    Ok 'Las cuentas cliente, repartidor y admin ya existen'
+  }
+} finally {
+  $env:INITIAL_USERS_PASSWORD = $passwordAnterior
+  Pop-Location
+}
+
 Install-If-Needed $Frontend 'frontend'
 
 # --- Arranque ----------------------------------------------------------

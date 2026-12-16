@@ -69,6 +69,21 @@ const nombreServicio = (s) => NOMBRES_SERVICIO[s] || s
 const horaCompleta = (ms) =>
   new Date(ms).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
+function interpretarMensaje(mensaje) {
+  try {
+    const datos = JSON.parse(mensaje)
+    if (datos && typeof datos === 'object' && !Array.isArray(datos)) {
+      return {
+        resumen: datos.event || datos.message || 'Log estructurado',
+        detalle: JSON.stringify(datos, null, 2),
+      }
+    }
+  } catch {
+    // Los logs de formato anterior se muestran como texto.
+  }
+  return { resumen: mensaje.split('\n')[0], detalle: mensaje }
+}
+
 const coincide = (entrada, { servicio, nivel, texto }) =>
   (!servicio || entrada.service === servicio) &&
   (!nivel || entrada.level === nivel) &&
@@ -76,7 +91,7 @@ const coincide = (entrada, { servicio, nivel, texto }) =>
 
 const tarjeta = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/60'
 
-function PanelMonitoreo({ usuario }) {
+function PanelMonitoreo({ usuario, alCerrarSesion }) {
   const token = usuario.token
   const [minutos, setMinutos] = useState(60)
   const [salud, setSalud] = useState([])
@@ -90,12 +105,17 @@ function PanelMonitoreo({ usuario }) {
   const [enVivo, setEnVivo] = useState(false)
   const [nuevosEnPausa, setNuevosEnPausa] = useState(0)
   const [expandido, setExpandido] = useState(null)
+  const [trazaSeleccionada, setTrazaSeleccionada] = useState(null)
+  const [logsTraza, setLogsTraza] = useState([])
+  const [cargandoTraza, setCargandoTraza] = useState(false)
+  const [errorTraza, setErrorTraza] = useState('')
   const [error, setError] = useState('')
   const [actualizado, setActualizado] = useState(null)
   const [histograma, setHistograma] = useState(null)
 
   const filtrosRef = useRef({})
   const pausadoRef = useRef(false)
+  const solicitudTrazaRef = useRef(0)
   useEffect(() => {
     filtrosRef.current = { servicio, nivel, texto: textoAplicado }
     pausadoRef.current = pausado
@@ -114,7 +134,10 @@ function PanelMonitoreo({ usuario }) {
           setError('')
         })
         .catch((err) => {
-          if (!cancelado) setError(err.message)
+          if (!cancelado) {
+            setError(err.message)
+            if (err.status === 401) alCerrarSesion?.(err.message)
+          }
         })
 
     cargar()
@@ -123,7 +146,7 @@ function PanelMonitoreo({ usuario }) {
       cancelado = true
       clearInterval(reloj)
     }
-  }, [token, minutos])
+  }, [alCerrarSesion, token, minutos])
 
   // La búsqueda de texto se aplica cuando dejas de escribir
   useEffect(() => {
@@ -141,12 +164,15 @@ function PanelMonitoreo({ usuario }) {
         setNuevosEnPausa(0)
       })
       .catch((err) => {
-        if (!cancelado) setError(err.message)
+        if (!cancelado) {
+          setError(err.message)
+          if (err.status === 401) alCerrarSesion?.(err.message)
+        }
       })
     return () => {
       cancelado = true
     }
-  }, [token, minutos, servicio, nivel, textoAplicado])
+  }, [alCerrarSesion, token, minutos, servicio, nivel, textoAplicado])
 
   // Gráfico de los logs filtrados: al cambiar los filtros y cada 15 s (si no está en pausa)
   useEffect(() => {
@@ -156,8 +182,8 @@ function PanelMonitoreo({ usuario }) {
         .then((datos) => {
           if (!cancelado) setHistograma(datos)
         })
-        .catch(() => {
-          // El error ya se muestra con la carga de los logs
+        .catch((err) => {
+          if (!cancelado && err.status === 401) alCerrarSesion?.(err.message)
         })
 
     cargar()
@@ -168,7 +194,51 @@ function PanelMonitoreo({ usuario }) {
       cancelado = true
       clearInterval(reloj)
     }
-  }, [token, minutos, servicio, nivel, textoAplicado])
+  }, [alCerrarSesion, token, minutos, servicio, nivel, textoAplicado])
+
+  async function abrirTraza(traceId) {
+    const solicitud = ++solicitudTrazaRef.current
+    setTrazaSeleccionada(traceId)
+    setCargandoTraza(true)
+    setErrorTraza('')
+    setLogsTraza([])
+    try {
+      const entradas = await obtenerLogs(token, { minutos: 1440, texto: traceId, limite: 500 })
+      if (solicitud === solicitudTrazaRef.current) {
+        setLogsTraza(
+          entradas
+            .filter((entrada) => entrada.trace_id === traceId)
+            .sort((a, b) => a.ts - b.ts)
+        )
+      }
+    } catch (err) {
+      if (solicitud === solicitudTrazaRef.current) {
+        setErrorTraza(err.message)
+        if (err.status === 401) alCerrarSesion?.(err.message)
+      }
+    } finally {
+      if (solicitud === solicitudTrazaRef.current) setCargandoTraza(false)
+    }
+  }
+
+  function cerrarTraza() {
+    solicitudTrazaRef.current += 1
+    setTrazaSeleccionada(null)
+    setCargandoTraza(false)
+  }
+
+  useEffect(() => {
+    if (!trazaSeleccionada) return undefined
+    const alPresionarTecla = (evento) => {
+      if (evento.key === 'Escape') {
+        solicitudTrazaRef.current += 1
+        setTrazaSeleccionada(null)
+        setCargandoTraza(false)
+      }
+    }
+    window.addEventListener('keydown', alPresionarTecla)
+    return () => window.removeEventListener('keydown', alPresionarTecla)
+  }, [trazaSeleccionada])
 
   // Logs nuevos en vivo
   useEffect(() => {
@@ -196,7 +266,10 @@ function PanelMonitoreo({ usuario }) {
     setNuevosEnPausa(0)
     obtenerLogs(token, { minutos, servicio, nivel, texto: textoAplicado })
       .then(setLogs)
-      .catch((err) => setError(err.message))
+      .catch((err) => {
+        setError(err.message)
+        if (err.status === 401) alCerrarSesion?.(err.message)
+      })
   }
 
   const servicios = estadisticas?.servicios ?? []
@@ -242,7 +315,7 @@ function PanelMonitoreo({ usuario }) {
 
   return (
     <main className="mx-auto max-w-7xl space-y-6 px-5 py-8 text-slate-900 sm:px-8 sm:py-10">
-      <section className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-blue-100 bg-gradient-to-r from-white via-white to-blue-50 p-6 shadow-sm sm:p-8">
+      <section className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
           <p className="text-sm font-semibold uppercase tracking-widest text-blue-700">Operaciones · Monitoreo</p>
           <h2 className="mt-2 text-2xl font-bold text-slate-950 sm:text-3xl">Salud del sistema y logs</h2>
@@ -472,7 +545,7 @@ function PanelMonitoreo({ usuario }) {
                 {pausado ? 'En pausa' : enVivo ? 'En vivo' : 'Sin conexión en vivo'}
               </span>
             </h3>
-            <p className="mt-1 text-sm text-slate-500">Haz clic en una fila para ver el mensaje completo.</p>
+            <p className="mt-1 text-sm text-slate-500">Haz clic en una fila para ampliar el mensaje o en un trace ID para ver la operación completa.</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -596,25 +669,27 @@ function PanelMonitoreo({ usuario }) {
         })()}
 
         <div className="max-h-[32rem] overflow-auto">
-          <table className="w-full min-w-[760px] text-left text-sm">
+          <table className="w-full min-w-[940px] text-left text-sm">
             <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
               <tr>
                 <th scope="col" className="px-5 py-3 sm:px-7">Hora</th>
                 <th scope="col" className="px-3 py-3">Servicio</th>
                 <th scope="col" className="px-3 py-3">Nivel</th>
+                <th scope="col" className="px-3 py-3">Trace ID</th>
                 <th scope="col" className="px-3 py-3">Mensaje</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {logs.length === 0 ? (
                 <tr>
-                  <td colSpan="4" className="px-5 py-12 text-center text-slate-500">
+                  <td colSpan="5" className="px-5 py-12 text-center text-slate-500">
                     No hay logs para estos filtros en las últimas {rangoActual}.
                   </td>
                 </tr>
               ) : (
                 logs.map((e) => {
                   const abierto = expandido === e.id
+                  const mensaje = interpretarMensaje(e.message)
                   return (
                     <tr
                       key={e.id}
@@ -630,11 +705,29 @@ function PanelMonitoreo({ usuario }) {
                           {ETIQUETAS_NIVEL[e.level] || e.level}
                         </span>
                       </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs">
+                        {e.trace_id ? (
+                          <button
+                            type="button"
+                            title={e.trace_id}
+                            aria-label={`Ver operación ${e.trace_id}`}
+                            onClick={(evento) => {
+                              evento.stopPropagation()
+                              void abrirTraza(e.trace_id)
+                            }}
+                            className="rounded px-1 py-0.5 text-blue-700 underline decoration-blue-300 underline-offset-2 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          >
+                            {e.trace_id.slice(0, 8)}…
+                          </button>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
                       <td className="px-3 py-2.5 font-mono text-xs text-slate-800">
                         {abierto ? (
-                          <pre className="whitespace-pre-wrap break-words">{e.message}</pre>
+                          <pre className="whitespace-pre-wrap break-words">{mensaje.detalle}</pre>
                         ) : (
-                          <span className="line-clamp-1 break-all">{e.message.split('\n')[0]}</span>
+                          <span className="line-clamp-1 break-all">{mensaje.resumen}</span>
                         )}
                       </td>
                     </tr>
@@ -648,6 +741,73 @@ function PanelMonitoreo({ usuario }) {
           Mostrando {logs.length} entradas (máximo {MAX_LOGS}). Los logs vienen de la carpeta <code>logs/</code> de cada servicio.
         </p>
       </section>
+
+      {trazaSeleccionada && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+          onMouseDown={(evento) => {
+            if (evento.target === evento.currentTarget) cerrarTraza()
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="titulo-operacion-traza"
+            className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+          >
+            <header className="flex items-start justify-between gap-4 border-b border-slate-200 p-5 sm:p-6">
+              <div className="min-w-0">
+                <h3 id="titulo-operacion-traza" className="text-lg font-bold text-slate-950">
+                  Operación completa
+                </h3>
+                <p className="mt-1 break-all font-mono text-xs text-slate-500">{trazaSeleccionada}</p>
+              </div>
+              <button
+                type="button"
+                onClick={cerrarTraza}
+                aria-label="Cerrar operación"
+                className="shrink-0 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Cerrar
+              </button>
+            </header>
+            <div className="overflow-y-auto p-5 sm:p-6">
+              {cargandoTraza ? (
+                <p className="text-sm text-slate-500">Cargando eventos de la operación…</p>
+              ) : errorTraza ? (
+                <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                  {errorTraza}
+                </p>
+              ) : logsTraza.length === 0 ? (
+                <p className="text-sm text-slate-500">No se encontraron eventos para este trace ID en las últimas 24 horas.</p>
+              ) : (
+                <ol className="space-y-4">
+                  {logsTraza.map((entrada) => {
+                    const mensaje = interpretarMensaje(entrada.message)
+                    return (
+                      <li key={entrada.id} className="rounded-xl border border-slate-200 p-4">
+                        <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <time className="font-mono text-xs text-slate-500">
+                            {new Date(entrada.ts).toLocaleString('es-EC')}
+                          </time>
+                          <span className="text-xs font-semibold text-slate-700">{nombreServicio(entrada.service)}</span>
+                          <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${ESTILO_NIVEL[entrada.level] || ESTILO_NIVEL.debug}`}>
+                            {ETIQUETAS_NIVEL[entrada.level] || entrada.level}
+                          </span>
+                        </div>
+                        <p className="mb-2 text-sm font-semibold text-slate-900">{mensaje.resumen}</p>
+                        <pre className="overflow-x-auto whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 font-mono text-xs text-slate-700">
+                          {mensaje.detalle}
+                        </pre>
+                      </li>
+                    )
+                  })}
+                </ol>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   )
 }

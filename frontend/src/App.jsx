@@ -75,7 +75,9 @@ function VistaPorRol({
         />
       )
     case 'ADMIN':
-      if (headerSection === 'monitoreo' && usuario.token) return <PanelMonitoreo usuario={usuario} />
+      if (headerSection === 'monitoreo' && usuario.token) {
+        return <PanelMonitoreo usuario={usuario} alCerrarSesion={alCerrarSesion} />
+      }
       if (headerSection === 'usuarios' && usuario.token) {
         return <PanelUsuarios usuario={usuario} alCerrarSesion={alCerrarSesion} />
       }
