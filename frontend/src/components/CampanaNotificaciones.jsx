@@ -123,6 +123,7 @@ function CampanaNotificaciones() {
               {notificaciones.map((n) => {
                 const tipo = TIPOS[n.type] || TIPO_GENERICO
                 const conChat = n.orderId && ABREN_CHAT.includes(n.type)
+                const mensaje = n.type === 'ORDER_CREATED' ? n.message.replace(/ #\d+/, '') : n.message
                 return (
                   <li key={n.id}>
                     <button
@@ -135,7 +136,7 @@ function CampanaNotificaciones() {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className={`block text-sm leading-5 ${n.read ? 'text-slate-600' : 'font-semibold text-slate-900'}`}>
-                          {n.message}
+                          {mensaje}
                         </span>
                         <span className="mt-1 block text-xs text-slate-500">
                           {hace(n.createdAt, ahora)}

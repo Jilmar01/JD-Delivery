@@ -151,9 +151,7 @@ export const sendMessage = async (orderId, user, text) => {
   const recipientId =
     senderId === conversation.customerId ? conversation.driverId : conversation.customerId;
   const remitente = senderId === conversation.customerId ? "tu cliente" : "tu repartidor";
-  const referenciaPedido =
-    senderId === conversation.customerId ? "" : ` (pedido #${conversation.orderId})`;
-  const aviso = `Mensaje de ${remitente}${referenciaPedido}: ${resumir(limpio)}`;
+  const aviso = `Mensaje de ${remitente}: ${resumir(limpio)}`;
 
   return prisma.$transaction(async (tx) => {
     const message = await tx.message.create({

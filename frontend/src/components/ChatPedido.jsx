@@ -64,7 +64,7 @@ function ChatPedido({ usuario }) {
     <section
       role="dialog"
       aria-label={`Chat del pedido #${chatAbierto}`}
-      className="fixed inset-x-3 bottom-3 z-40 flex max-h-[min(34rem,calc(100vh-6rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/20 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-[24rem]"
+      className="fixed inset-x-3 bottom-[5.5rem] z-40 flex max-h-[min(34rem,calc(100vh-6rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/20 sm:inset-x-auto sm:right-6 sm:w-[24rem]"
     >
       <header className="flex items-center gap-3 border-b border-slate-100 bg-blue-600 px-4 py-3 text-white">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-sm font-bold" aria-hidden="true">
@@ -73,8 +73,7 @@ function ChatPedido({ usuario }) {
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold">{nombreOtro ? `${rolOtro}: ${nombreOtro}` : rolOtro}</p>
           <p className="text-xs text-blue-100">
-            Pedido #{chatAbierto}
-            {chat?.estado === 'listo' && (abierto ? ' · en línea por WebSocket' : ' · chat finalizado')}
+            {chat?.estado === 'listo' && (abierto ? 'En línea por WebSocket' : 'Chat finalizado')}
           </p>
         </div>
         <button

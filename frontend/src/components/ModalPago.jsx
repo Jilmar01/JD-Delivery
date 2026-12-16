@@ -80,7 +80,7 @@ function TarjetaVista({ tarjeta }) {
  * El pago es de muestra: solo se valida el formato y nada se envía ni se guarda.
  */
 function ModalPago({ productos, subtotalCentavos, envioCentavos = 0, totalCentavos, direccion, enviando, error, alCerrar, alConfirmar }) {
-  const [metodo, setMetodo] = useState('TARJETA')
+  const [metodo, setMetodo] = useState('EFECTIVO')
   const [tarjeta, setTarjeta] = useState({ titular: '', numero: '', vence: '', cvv: '' })
   const [efectivo, setEfectivo] = useState('')
   const [errorPago, setErrorPago] = useState('')
