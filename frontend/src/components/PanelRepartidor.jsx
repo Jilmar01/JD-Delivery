@@ -13,6 +13,8 @@ import { useNotificaciones } from '../context/notificaciones'
 
 const ESTADO_DE_ENTREGA = { ASSIGNED: 'CONFIRMED', IN_TRANSIT: 'IN_TRANSIT', DELIVERED: 'DELIVERED' }
 const aMs = (fecha) => (fecha ? new Date(fecha).getTime() : undefined)
+const direccionCorta = (direccion) =>
+  direccion?.split(',').slice(0, 2).map((parte) => parte.trim()).filter(Boolean).join(', ') || 'Sin dirección'
 
 const ETIQUETA_ORIGEN = {
   gps: 'GPS del dispositivo',
@@ -601,13 +603,12 @@ return (
                         <div className="flex items-start justify-between gap-3">
                           <div>
                             <p className="text-xs font-semibold uppercase tracking-wider text-amber-700">Nuevo pedido</p>
-                            <p className="text-lg font-bold text-slate-950">#{oferta.pedidoId}</p>
                           </div>
                           <span className={`rounded-full px-3 py-1 text-xs font-bold tabular-nums ring-1 ${urgente ? 'animate-pulse bg-red-100 text-red-700 ring-red-300' : 'bg-white text-amber-800 ring-amber-200'}`}>
                             {segundos} s
                           </span>
                         </div>
-                        <p className="mt-2 text-sm leading-5 text-slate-800">{oferta.direccion || 'Sin dirección'}</p>
+                        <p className="mt-2 text-sm leading-5 text-slate-800">{direccionCorta(oferta.direccion)}</p>
                         {tarifaEnvio > 0 && (
                           <p className="mt-1 text-sm font-bold text-emerald-700">Ganas {formatoMoneda.format(tarifaEnvio)} por esta entrega</p>
                         )}

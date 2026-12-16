@@ -8,12 +8,13 @@ function AvisoNotificacion() {
   if (!aviso) return null
 
   const conChat = aviso.orderId && ABREN_CHAT.includes(aviso.type) && chatAbierto !== aviso.orderId
+  const mensaje = aviso.type === 'ORDER_CREATED' ? aviso.message.replace(/ #\d+/, '') : aviso.message
 
   return (
     <div role="status" className="fixed right-4 top-20 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white p-4 shadow-xl shadow-slate-900/15">
       <div className="flex items-start gap-3">
         <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-blue-600" aria-hidden="true" />
-        <p className="min-w-0 flex-1 text-sm font-medium leading-5 text-slate-800">{aviso.message}</p>
+        <p className="min-w-0 flex-1 text-sm font-medium leading-5 text-slate-800">{mensaje}</p>
         <button
           type="button"
           onClick={cerrarAviso}

@@ -166,7 +166,7 @@ export const createDriverHandler = ({
         inboxService.notify(customerId, {
           type: 'DELIVERY_UPDATED',
           orderId: delivery.orderId,
-          message: `Tu pedido #${delivery.orderId} va en camino.`
+          message: 'Tu pedido va en camino.'
         });
       } else if (updatedDelivery.status === 'DELIVERED') {
         inboxService.notify(customerId, {

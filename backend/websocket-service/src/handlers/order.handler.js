@@ -122,7 +122,7 @@ export const createOrderHandler = ({
     inboxService.notify(order?.customerId, {
       type: 'ORDER_CANCELLED',
       orderId,
-      message: `Tu pedido #${orderId} fue cancelado.`
+      message: 'Tu pedido fue cancelado.'
     });
     inboxService.notify(driverId, {
       type: 'ORDER_CANCELLED',
@@ -351,7 +351,7 @@ export const createOrderHandler = ({
         inboxService.notify(order.customerId, {
           type: 'DELIVERY_ASSIGNED',
           orderId,
-          message: `${nombre || 'Un repartidor'} aceptó tu pedido #${orderId}. Ya puedes escribirle por el chat.`
+          message: `${nombre || 'Un repartidor'} aceptó tu pedido. Ya puedes escribirle por el chat.`
         })
       );
     } catch (error) {
