@@ -666,13 +666,12 @@ return (
                   const indice = PASOS_ENTREGA.findIndex((paso) => paso.estado === entrega.estado)
                   return (
                     <li key={entrega.pedidoId} className="rounded-2xl border border-slate-200 bg-white p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <p className="text-lg font-bold text-slate-950">#{entrega.pedidoId}</p>
+                      <div className="flex items-start justify-end gap-3">
                         <span className={`rounded-full px-2.5 py-1 text-xs font-bold ring-1 ${ESTILOS_ESTADO[entrega.estado]}`}>
                           {etiquetaEstado(entrega.estado)}
                         </span>
                       </div>
-                      <p className="mt-1 text-sm leading-5 text-slate-700">{entrega.direccion}</p>
+                      <p className="mt-1 text-sm leading-5 text-slate-700">{direccionCorta(entrega.direccion)}</p>
                       {envios[entrega.pedidoId] > 0 && (
                         <p className="mt-1 text-sm font-semibold text-emerald-700">
                           {entrega.estado === 'DELIVERED' ? 'Ganaste' : 'Ganas'} {formatoMoneda.format(envios[entrega.pedidoId])} por esta entrega
